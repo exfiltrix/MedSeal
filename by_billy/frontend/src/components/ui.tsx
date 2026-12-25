@@ -115,10 +115,17 @@ export function Spinner() {
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useLanguage();
+  const known = /DICOM|PNG|multipart/i.test(message)
+    ? { ru: "Не удалось прочитать снимок. Выберите однокадровый DICOM в оттенках серого или PNG.", uz: "Suratni o‘qib bo‘lmadi. Bir kadrli oq-qora DICOM yoki PNG tanlang.", en: "Cannot read this image. Select a single-frame grayscale DICOM or a PNG." }
+    : message === "Passport not found"
+      ? { ru: "Паспорт не найден.", uz: "Pasport topilmadi.", en: "Passport not found." }
+      : /file is too large/i.test(message)
+        ? { ru: "Файл слишком большой. Лимит загрузки 50 МБ.", uz: "Fayl juda katta. Chegara 50 MB.", en: "The file exceeds the 50 MB upload limit." }
+        : null;
   return (
     <div role="alert" className="rounded-2xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
       <p className="font-semibold">{t(dictionary.common.error)}</p>
-      <p className="mt-1 break-words text-danger/80">{message}</p>
+      <p className="mt-1 break-words text-danger/80">{known ? t(known) : message}</p>
       {onRetry && (
         <button onClick={onRetry} className="mt-3 font-medium underline">
           {t(dictionary.common.retry)}

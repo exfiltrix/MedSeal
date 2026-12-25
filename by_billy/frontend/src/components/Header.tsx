@@ -83,7 +83,7 @@ export default function Header() {
           <span className="text-lg font-semibold tracking-tight">MedSeal</span>
         </Link>
 
-        <nav aria-label={t(dictionary.nav.menu)} className="hidden items-center gap-1 rounded-full border border-white/70 bg-white/40 p-1 text-sm font-medium md:flex">
+        <nav aria-label={t(dictionary.nav.menu)} className="order-last hidden max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/70 bg-white/40 p-1 text-sm font-medium lg:mx-auto lg:flex">
           {LINKS.map((l) => {
             const Icon = l.icon;
             const active = isActive(l);
@@ -104,17 +104,17 @@ export default function Header() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="contents sm:flex sm:items-center sm:gap-2">
           <AccessibilityPanel />
           <LanguageSwitch />
           {me ? (
-            <div className="flex items-center gap-1 text-sm">
+            <div className="flex max-w-full flex-wrap items-center gap-1 text-sm">
               {me.role === "admin" && (
                 <Link href="/admin/users" className="rounded-full px-3 py-1.5 font-medium hover:bg-white/70">
                   {t(dictionary.nav.admin)}
                 </Link>
               )}
-              <Link href="/account" className="rounded-full px-3 py-1.5 font-medium hover:bg-white/70" title={t(dictionary.nav.account)}>
+              <Link href="/account" className="rounded-full max-w-44 truncate px-3 py-1.5 font-medium hover:bg-white/70" title={t(dictionary.nav.account)}>
                 {me.username}
               </Link>
               <button onClick={signOut} className="rounded-full px-3 py-1.5 text-muted hover:bg-white/70 hover:text-foreground">
@@ -129,7 +129,7 @@ export default function Header() {
         </div>
       </div>
 
-      <nav aria-label={t(dictionary.nav.menu)} className="flex gap-1 overflow-x-auto px-3 pb-2.5 text-sm font-medium md:hidden">
+      <nav aria-label={t(dictionary.nav.menu)} className="flex gap-1 overflow-x-auto px-3 pb-2.5 text-sm font-medium lg:hidden">
         {LINKS.map((l) => {
           const Icon = l.icon;
           const active = isActive(l);

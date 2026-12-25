@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PageShell from "@/components/PageShell";
-import AnalysisCard, { RISK_CLASS } from "@/components/AnalysisCard";
 import { Button, Card, DoctorNote, ErrorBox, PdfLangPicker, Spinner, errorMessage, usePdfLang } from "@/components/ui";
 import { useLanguage } from "@/lib/language-context";
 import dictionary, { localeOf } from "@/lib/dictionary";
@@ -121,7 +120,6 @@ function Detail({ item, onReviewed }: { item: InboxItem; onReviewed: () => void 
             {result.shield.attack_suspected ? t(dictionary.verify.shieldFlag) : t(dictionary.verify.shieldClean)}
           </p>
         )}
-        {"preview_png" in result && <AnalysisCard analysis={result.analysis} />}
         <DoctorNote />
         <div className="flex justify-center">
           <PdfLangPicker value={pdfLang} onChange={setPdfLang} />
@@ -385,11 +383,6 @@ export default function InboxPage() {
                       {item.source === "folder" ? t(d.fromFolder) : t(d.fromUpload)}
                       {item.device ? ` · ${item.device}` : ""}
                     </span>
-                    {item.risk && (
-                      <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${RISK_CLASS[item.risk]}`}>
-                        {t(dictionary.verify.analysis.riskShort[item.risk])}
-                      </span>
-                    )}
                     {item.reviewed ? (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">{t(d.reviewed)}</span>
                     ) : (

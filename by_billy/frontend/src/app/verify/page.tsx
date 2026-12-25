@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import PageShell from "@/components/PageShell";
-import AnalysisCard from "@/components/AnalysisCard";
 import UploadDropzone from "@/components/UploadDropzone";
 import { Button, Card, DoctorNote, ErrorBox, Field, ProgressBar, Spinner, errorMessage } from "@/components/ui";
 import { useLanguage } from "@/lib/language-context";
@@ -211,7 +210,6 @@ export default function VerifyPage() {
               </Card>
               )}
 
-              <AnalysisCard analysis={result.analysis} />
 
               <DoctorNote />
               <Button variant="ghost" onClick={reset} className="w-full">
