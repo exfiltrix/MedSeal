@@ -1,7 +1,7 @@
 """SQLite tables, as listed in docs/ARCHITECTURE.md §3."""
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -73,6 +73,9 @@ class Verification(Base):
 
 class AIModel(Base):
     __tablename__ = "models"
+    __table_args__ = (Index("uq_builtin_version", "version", unique=True,
+                            postgresql_where=text("version = 'densenet121-res224-all'"),
+                            sqlite_where=text("version = 'densenet121-res224-all'")),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))

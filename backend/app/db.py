@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import logging
 from pathlib import Path
@@ -23,7 +23,7 @@ SessionLocal = sessionmaker(autoflush=False, expire_on_commit=False)
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
 
-def init_engine(url: str | None = None) -> Engine:
+def init_engine(url: str | None = None, *, initialize: Callable[[Session], None] | None = None) -> Engine:
     """(Re)bind the session factory to a database and bring its schema to the latest revision.
 
     PostgreSQL is the production database (MEDSEAL_DB_URL=postgresql+psycopg://...); SQLite stays
@@ -40,12 +40,20 @@ def init_engine(url: str | None = None) -> Engine:
         # pre_ping: a database restarted under a long-running backend must not surface as 500s.
         engine = create_engine(url, pool_pre_ping=True)
     SessionLocal.configure(bind=engine)
-    migrate(engine)
-    _ensure_seal_uid_index(engine)
+    # The transaction owns the lock. Alembic, ORM seed data and backfills all use this connection.
+    with engine.begin() as conn:
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 0x4D5354415254})
+        migrate(conn)
+        _ensure_seal_uid_index(conn)
+        if initialize:
+            with Session(bind=conn, join_transaction_mode="rollback_only") as session:
+                initialize(session)
+                session.commit()
     return engine
 
 
-def migrate(engine: Engine) -> None:
+def migrate(conn) -> None:
     """Schema management with Alembic (migrations/):
     - empty database: create_all + stamp head (the first revision is exactly create_all);
     - database already under Alembic: upgrade head;
@@ -57,16 +65,21 @@ def migrate(engine: Engine) -> None:
 
     cfg = Config()
     cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
-    tables = set(inspect(engine).get_table_names())
-    with engine.begin() as conn:
-        cfg.attributes["connection"] = conn
-        if "alembic_version" in tables:
+    tables = set(inspect(conn).get_table_names())
+    cfg.attributes["connection"] = conn
+    if "alembic_version" in tables:
+        command.upgrade(cfg, "head")
+        return
+    Base.metadata.create_all(conn)
+    if tables:
+        _add_missing_columns(conn)
+        # Upgrade pre-Alembic model and inbox indexes through their data-aware revisions.
+        command.stamp(cfg, "0007")
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_inbox_items_hospital ON inbox_items (hospital)"))
+        if "models" in tables:
             command.upgrade(cfg, "head")
             return
-        Base.metadata.create_all(conn)
-        if tables:
-            _add_missing_columns(conn)
-        command.stamp(cfg, "head")
+    command.stamp(cfg, "head")
 
 
 def _add_missing_columns(conn) -> None:
@@ -84,16 +97,15 @@ def _add_missing_columns(conn) -> None:
                 conn.execute(text(ddl))
 
 
-def _ensure_seal_uid_index(engine: Engine) -> None:
+def _ensure_seal_uid_index(conn) -> None:
     """Create the UID uniqueness guard without making legacy duplicate data unbootable."""
-    with engine.begin() as conn:
-        duplicate = conn.execute(
-            text("SELECT uid FROM seals GROUP BY uid HAVING COUNT(*) > 1 LIMIT 1")
-        ).first()
-        if duplicate is not None:
-            log.warning("Skipping unique seals.uid index: existing duplicate UID rows are present")
-            return
-        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_seals_uid_unique ON seals (uid)"))
+    duplicate = conn.execute(
+        text("SELECT uid FROM seals GROUP BY uid HAVING COUNT(*) > 1 LIMIT 1")
+    ).first()
+    if duplicate is not None:
+        log.warning("Skipping unique seals.uid index: existing duplicate UID rows are present")
+        return
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_seals_uid_unique ON seals (uid)"))
 
 
 def get_session() -> Iterator[Session]:

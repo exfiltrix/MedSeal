@@ -20,12 +20,14 @@ def prepare() -> None:
     """Startup shared by the API and the worker process: checks, schema, seed data, backfills."""
     observability.configure_logging()
     hardening.check_on_startup()  # MEDSEAL_ENV=production: refuse to start on an unsafe configuration
-    init_engine()
-    with db.SessionLocal() as session:
+
+    def initialize(session):
         crash_test.seed_models(session)
         # P1-03: fills dhash_hex for rows sealed before this column existed. Read-only over the
         # stored files, writes only dhash_hex — never a hashed/signed field.
         backfill_dhash(session, _read_sealed_file)
+
+    init_engine(initialize=initialize)
 
 
 def start_background() -> None:
