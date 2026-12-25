@@ -9,10 +9,11 @@ the hash chain of every row after it. Every local check passes afterwards — si
 hash chain. Only the root anchored on the blockchain still remembers the original, so /verify of
 that image returns forged / blockchain_mismatch (with the chain it would be "authentic").
 
-Demo only: it really rewrites the database it points at (MEDSEAL_DB_URL, default backend/medseal.db).
+The CLI requires a marked rehearsal folder and its matching database or explicit PostgreSQL test URL.
 """
 import argparse
 import json
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import db
+from app.config import settings
 from app.imaging import LoadedImage, load_image, meta_fields, meta_hash
 from app.models import Seal, iso_utc
 from app.seal import core, keys, ledger, signing
@@ -87,6 +89,14 @@ def main():
     ap.add_argument("seal_id", type=int)
     ap.add_argument("--image", help="doctored copy of the sealed image (keeps medseal_uid, e.g. from tamper_demo)")
     args = ap.parse_args()
+    state = settings.keys_dir.parent.resolve()
+    database = state / "rehearsal.db"
+    rehearsal = (settings.db_url == f"sqlite:///{database}" and not database.is_symlink()
+                 and database.is_file() and database.stat().st_nlink == 1)
+    test_postgres = (settings.db_url.startswith("postgresql") and
+                     settings.db_url == os.environ.get("MEDSEAL_TEST_DB_URL"))
+    if settings.production or not (state / ".medseal-demo").is_file() or not (rehearsal or test_postgres):
+        raise SystemExit("Use the rehearsal directory created by demo.sh (docs/DEMO.md)")
     db.init_engine()
     image = load_image(Path(args.image).expanduser().read_bytes()) if args.image else None
     with db.SessionLocal() as session:
@@ -94,7 +104,7 @@ def main():
         broken = ledger.broken_entries(session)
     print(f"rewrote seal {args.seal_id}, repaired hash chain of rows {touched[0]}..{touched[-1]}")
     print("local ledger check:", "clean — nothing looks wrong" if not broken else f"broken rows {broken}")
-    print("now verify the image: only the blockchain can tell")
+    print("now verify the file against the confirmed on-chain batch")
 
 
 if __name__ == "__main__":

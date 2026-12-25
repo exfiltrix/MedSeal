@@ -14,3 +14,16 @@ def test_tamper_demo_keeps_seal_and_is_caught(client, device, tmp_path):
     r = client.post("/api/verify", headers=admin_headers(), files={"file": ("t.png", (tmp_path / "x_tampered.png").read_bytes())}).json()
     assert r["status"] == "tampered" and r["seal_id"] == seal["seal_id"]
     assert 0 < len(r["changed_tiles"]) < 20  # a local edit, not the whole image
+
+
+def test_rewrite_cli_refuses_normal_database(tmp_path, monkeypatch):
+    import pytest
+    from app.config import settings
+    from scripts import rewrite_history_demo
+
+    db_path = tmp_path / "ordinary.db"
+    monkeypatch.setattr(settings, "db_url", "sqlite:///" + str(db_path))
+    monkeypatch.setattr(sys, "argv", ["rewrite_history_demo", "1"])
+    with pytest.raises(SystemExit, match="rehearsal"):
+        rewrite_history_demo.main()
+    assert not db_path.exists()

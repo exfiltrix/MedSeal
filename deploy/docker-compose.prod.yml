@@ -56,7 +56,7 @@ services:
     environment:
       MEDSEAL_ENV: production
       MEDSEAL_PROCESS_ROLE: api
-      MEDSEAL_TRUSTED_PROXIES: "172.30.83.2,172.30.83.3"
+      MEDSEAL_TRUSTED_PROXIES: "172.30.83.241,172.30.83.242"
       MEDSEAL_DB_URL: postgresql+psycopg://medseal:${MEDSEAL_PG_PASSWORD:?}@db:5432/medseal
       MEDSEAL_CORS_ORIGINS: https://${MEDSEAL_DOMAIN:?}
       MEDSEAL_CORS_ORIGIN_REGEX: ""
@@ -89,7 +89,7 @@ services:
       MEDSEAL_BACKEND_URL: http://api:8000/api
     depends_on: [api]
     networks:
-      app: { ipv4_address: 172.30.83.2 }
+      app: { ipv4_address: 172.30.83.241 }
 
   proxy:
     <<: *hardened
@@ -102,7 +102,7 @@ services:
       - ./certs:/etc/nginx/certs:ro
     depends_on: [frontend, api]
     networks:
-      app: { ipv4_address: 172.30.83.3 }
+      app: { ipv4_address: 172.30.83.242 }
       egress: {}
 
 volumes:
@@ -117,5 +117,5 @@ networks:
   app:
     internal: true
     ipam:
-      config: [{ subnet: 172.30.83.0/24 }]
+      config: [{ subnet: 172.30.83.0/24, ip_range: 172.30.83.0/25 }]
   egress: {}

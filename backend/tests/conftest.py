@@ -18,7 +18,7 @@ TEST_DB_URL = os.environ.get("MEDSEAL_TEST_DB_URL", "")
 
 def fresh_database(tmp_path) -> str:
     if not TEST_DB_URL.startswith("postgresql"):
-        return f"sqlite:///{tmp_path / 'test.db'}"
+        return f"sqlite:///{tmp_path / 'rehearsal.db'}"
     from sqlalchemy import create_engine, text
 
     from app import db

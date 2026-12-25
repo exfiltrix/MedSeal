@@ -60,7 +60,7 @@ def require_admin(
     except HTTPException as e:
         raise _deny(session, request, "admin?", e.status_code, e.detail) from None
     # Compare bytes so a non-ASCII request cannot raise a TypeError and turn auth into a 500.
-    if _token_matches(token, settings.admin_token):
+    if not settings.production and _token_matches(token, settings.admin_token):
         return "admin"
     found = _session_user(session, request, token)
     if found is not None:
@@ -80,7 +80,7 @@ def require_auditor(
         token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "auditor?", e.status_code, e.detail) from None
-    if _token_matches(token, settings.admin_token):
+    if not settings.production and _token_matches(token, settings.admin_token):
         return "admin"
     found = _session_user(session, request, token)
     if found is not None and found[0].role in ("admin", "auditor"):
@@ -156,22 +156,22 @@ def require_client(
         token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "client?", e.status_code, e.detail) from None
-    if _token_matches(token, settings.admin_token):
-        if not org:
+    if not settings.production and _token_matches(token, settings.admin_token):
+        if not org or not org.strip():
             raise HTTPException(400, "org is required when using the admin token")
         return org
     found = _session_user(session, request, token)
     if found is not None:
         user = found[0]
-        if user.role == "client":
+        if user.role == "client" and user.hospital.strip():
             return user.hospital  # always the account's own hospital, whatever ?org= says
         if user.role == "admin":
-            if not org:
+            if not org or not org.strip():
                 raise HTTPException(400, "org is required for an admin")
             return org
         raise _deny(session, request, f"user:{user.username}", 403, "Client role required")
     account = session.scalar(select(ClientAccount).where(ClientAccount.token_hash == hash_token(token)))
-    if account is None:
+    if account is None or not account.hospital.strip():
         raise _deny(session, request, "client?", 401, "Invalid client token")
     return account.hospital
 
@@ -191,7 +191,7 @@ def require_seal_owner(
         token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "device?", e.status_code, e.detail) from None
-    if _token_matches(token, settings.admin_token):
+    if not settings.production and _token_matches(token, settings.admin_token):
         return
     device = session.scalar(select(Device).where(Device.token_hash == hash_token(token)))
     if device is None:
@@ -222,7 +222,7 @@ def require_device_or_admin(
         token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "device?", e.status_code, e.detail) from None
-    if _token_matches(token, settings.admin_token):
+    if not settings.production and _token_matches(token, settings.admin_token):
         return None
     device = session.scalar(select(Device).where(Device.token_hash == hash_token(token)))
     if device is None:

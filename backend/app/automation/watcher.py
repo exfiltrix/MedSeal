@@ -42,6 +42,8 @@ _device_lock = threading.Lock()
 def hospitals() -> dict[str, str]:
     if settings.watch_hospitals:
         return {org: name for name, org in settings.watch_hospitals.items()}
+    if settings.production:
+        return {}
     return {settings.gateway_hospital: ""} if settings.gateway_hospital.strip() else {}
 
 
@@ -71,6 +73,8 @@ def gateway_device(session, org: str) -> Device:
         if device is not None and (device.revoked or not keys.device_certificate_valid(device)):
             raise ValueError("Gateway unavailable")
         if device is None:
+            if settings.production:
+                raise ValueError("Register the gateway first")
             keys.ensure_root_key()
             device = Device(name=settings.gateway_name, hospital=org, public_key_hex="")
             session.add(device)

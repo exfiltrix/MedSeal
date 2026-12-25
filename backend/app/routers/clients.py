@@ -31,6 +31,8 @@ def create_client(body: ClientIn, request: Request, session: Session = Depends(g
     """Create the org-level login for a hospital. The token is returned ONLY in this response —
     only its sha256 is stored (token_hash) — same handling as a device token (POST /devices)."""
     hospital = body.hospital.strip()
+    if not hospital:
+        raise HTTPException(422, "Hospital is required")
     if session.scalar(select(ClientAccount).where(ClientAccount.hospital == hospital)) is not None:
         raise HTTPException(409, "A client account for this hospital already exists")
     token = new_device_token()

@@ -28,6 +28,7 @@ def run_script(*args, tmp_path):
 def test_demo_flow(client, device, chain, tmp_path):
     verify = lambda path: client.post("/api/verify", files={"file": ("x.png", path.read_bytes())}).json()
 
+    (tmp_path / ".medseal-demo").touch()
     # 1. Seal
     body = client.post("/api/seal", files={"file": ("xray.png", xray_png(seed=90))}, headers=device["auth"]).json()
     original = tmp_path / "xray.png"

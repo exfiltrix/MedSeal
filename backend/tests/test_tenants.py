@@ -130,3 +130,20 @@ def test_organisation_details_require_matching_access(client, device):
         response = client.get("/api" + path)
         assert response.status_code == 200
         assert not any(field in response.text for field in ("preview_png", "patient_ref", "file_name", "token_hash"))
+
+
+def test_production_has_no_implicit_gateway(client, monkeypatch):
+    import pytest
+    from app.automation import watcher
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "watch_hospitals", {})
+    assert watcher.hospitals() == {}
+    monkeypatch.setattr(settings, "watch_hospitals", {"east": "Alpha"})
+    with db.SessionLocal() as session, pytest.raises(ValueError):
+        watcher.gateway_device(session, "Alpha")
+
+
+def test_blank_organisation_cannot_read_unassigned_reports(client):
+    assert client.post("/api/clients", json={"hospital": "   "}, headers=admin_headers()).status_code == 422
