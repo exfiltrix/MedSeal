@@ -72,9 +72,13 @@ def seal_file(seal_id: int, session: Session = Depends(get_session)):
                     headers={"Content-Disposition": f'attachment; filename="medseal_seal_{row.id}{ext}"'})
 
 
-@router.get("/seals", dependencies=[Depends(require_device_or_admin)])
-def list_seals(limit: int = 50, session: Session = Depends(get_session)):
-    rows = session.scalars(select(Seal).order_by(Seal.id.desc()).limit(min(limit, 500)))
+@router.get("/seals")
+def list_seals(limit: int = 50, session: Session = Depends(get_session),
+               device: Device | None = Depends(require_device_or_admin)):
+    query = select(Seal)
+    if device is not None:
+        query = query.where(Seal.device_id == device.id)
+    rows = session.scalars(query.order_by(Seal.id.desc()).limit(max(1, min(limit, 500))))
     return [seal_json(r) for r in rows]
 
 

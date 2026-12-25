@@ -50,7 +50,7 @@ The web endpoint rejects requests larger than 50 MB with 413.
 `GET /seal/{id}/file` — sealed file to download: DICOM with patient tags removed (pixels unchanged) / PNG with `medseal_uid` chunk (pixels unchanged; every other text chunk and EXIF removed). **SEC-01:** requires a device bearer token *or* the admin token (`401` without one); the site forwards a personal session (administrator or operator of the owning hospital).
 **For the demo, verify the downloaded file** — a PNG that never went through `/seal` has no `medseal_uid` and is always `unsigned`.
 
-`GET /seals?limit=50` — latest seals (same shape as the `POST /seal` response, without `seal_ms`). **SEC-01:** same auth as the file download above (`401` without a device or admin token) — sealed files were previously listable by anyone.
+`GET /seals?limit=50` — latest seals (same shape as the `POST /seal` response, without `seal_ms`). Administrators see all rows. Active devices see only their own seals, even within one hospital.
 `GET /ledger/check` (public — counts only) → `{ "ok": true, "entries": 12, "broken": [], "anchors_checked": 12, "anchor_mismatch": [] }` — walks the hash chain and (CRY-03) re-verifies every root-signed external anchor; `broken` lists rows whose stored content no longer matches their own `entry_hash`, `anchor_mismatch` lists row ids whose anchored `head_hash` no longer matches — this is what catches a full, internally-consistent chain rewrite that `broken` alone cannot.
 
 ## Verify

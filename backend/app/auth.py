@@ -230,6 +230,8 @@ def require_device_or_admin(
         if found is not None and found[0].role == "admin":
             return None
         raise _deny(session, request, "device?", 401, "Invalid device or admin token")
+    if device.revoked:
+        raise HTTPException(403, "Device is revoked")
     return device
 
 
