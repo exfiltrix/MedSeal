@@ -32,6 +32,11 @@ const nextConfig: NextConfig = {
   output: "standalone", // self-contained server for the container image (Dockerfile)
   allowedDevOrigins: lanHosts,
   poweredByHeader: false,
+  experimental: {
+    // Requests that pass src/proxy.ts are cut to 10 MB by default, which breaks larger scans with a 500.
+    // Same ceiling as nginx (deploy/nginx/nginx.conf, inbox batches); /api/seal still answers 413 above 50 MB.
+    proxyClientMaxBodySize: "210mb",
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
