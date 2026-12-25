@@ -2,6 +2,7 @@
 
     .venv/bin/python -m scripts.tamper_demo ~/Downloads/00000001_000.png      # file downloaded from /seal
     .venv/bin/python -m scripts.tamper_demo ~/Downloads/002cb550.dcm          # DICOM: SOPInstanceUID is kept
+    .venv/bin/python -m scripts.tamper_demo input.png --at 70 25              # a spot the jury names: % from left, % from top
 
 Writes <name>_tampered.png (or .dcm) next to it. Upload it to /verify: status "tampered", red boxes
 exactly on the nodule. (An image editor would drop the medseal_uid chunk and the file would
@@ -26,7 +27,7 @@ def paint_nodule(px: np.ndarray, cy: float = 0.42, cx: float = 0.30, size: float
     return np.clip(out, 0, hi).astype(px.dtype)
 
 
-def tamper_dicom(src: Path) -> None:
+def tamper_dicom(src: Path, cx: float, cy: float) -> None:
     """Only the pixels change; every tag (SOPInstanceUID included) stays, like an attacker with a hex editor."""
     import pydicom
     from pydicom.uid import ExplicitVRLittleEndian
@@ -34,7 +35,7 @@ def tamper_dicom(src: Path) -> None:
     ds = pydicom.dcmread(src)
     if int(getattr(ds, "NumberOfFrames", 1) or 1) > 1:
         raise SystemExit("Expected a single-frame X-ray DICOM.")
-    px = paint_nodule(ds.pixel_array)
+    px = paint_nodule(ds.pixel_array, cy, cx)
     # Compressed sources (RSNA ships JPEG Baseline) are rewritten uncompressed: the seal hashes
     # decoded pixels, so only the painted tiles differ.
     ds.PixelData = px.tobytes()
@@ -49,10 +50,15 @@ def tamper_dicom(src: Path) -> None:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("sealed_png")
+    ap.add_argument("--at", nargs=2, type=float, default=(30, 42), metavar=("X", "Y"),
+                    help="centre of the nodule, percent from the left and from the top (default: 30 42)")
     args = ap.parse_args()
+    if not all(5 <= v <= 95 for v in args.at):
+        ap.error("--at takes two percentages from 5 to 95")
+    cx, cy = (v / 100 for v in args.at)
     src = Path(args.sealed_png).expanduser()
     if src.suffix.lower() == ".dcm":
-        return tamper_dicom(src)
+        return tamper_dicom(src, cx, cy)
     img = Image.open(src)
     if "medseal_uid" not in getattr(img, "text", {}):
         raise SystemExit("This PNG has no medseal_uid: download the sealed file from the Seal page first.")
@@ -63,7 +69,7 @@ def main():
     if px.ndim == 3:
         raise SystemExit("Expected a greyscale X-ray PNG.")
     out = src.with_name(f"{src.stem}_tampered.png")
-    Image.fromarray(paint_nodule(px), img.mode).save(out, pnginfo=info)
+    Image.fromarray(paint_nodule(px, cy, cx), img.mode).save(out, pnginfo=info)
     print("saved", out)
 
 
