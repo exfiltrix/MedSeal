@@ -268,3 +268,37 @@ with db.SessionLocal() as s:
             if p.poll() is None:
                 p.kill()
                 p.wait()
+
+
+def test_rejected_batch_frees_the_queue(client, device, chain, monkeypatch):
+    """A transaction the chain finally refused must not be repeated forever: the next pass anchors
+    its seals in a new batch. Anything short of a final refusal keeps the reserved transaction."""
+    from app.anchor.chain import ChainError, ChainRejected
+    from app.models import AnchorSubmission
+
+    seal(client, device, xray_png(seed=1))
+    real, outcome = chain.anchor, {"error": ChainError("timeout")}
+
+    def flaky(root, count, raw=b""):
+        if outcome["error"]:
+            raise outcome["error"]
+        return real(root, count, raw)
+
+    def attempt():
+        with db.SessionLocal() as s:
+            try:
+                anchoring.run_batch(s)
+            except ChainError:
+                pass
+            return s.query(AnchorSubmission).count(), len(anchoring.unanchored(s))
+
+    monkeypatch.setattr(chain, "anchor", flaky)
+    assert attempt() == (1, 1)
+    outcome["error"] = ChainRejected("anchor transaction reverted")
+    seal(client, device, xray_png(seed=2))
+    assert attempt() == (0, 2)
+    outcome["error"] = None
+    assert attempt() == (0, 0)
+    assert [a.count for a in chain.anchors] == [2]
+    rows = client.get("/api/audit?action=anchor", headers=admin_headers()).json()
+    assert any(r["result"].startswith("rejected") for r in rows)

@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app import audit, db, secretbox
-from app.anchor.chain import ChainError, get_chain, tx_url
+from app.anchor.chain import ChainError, ChainRejected, get_chain, tx_url
 from app.config import settings
 from app.models import Anchor, AnchorSubmission, Seal, SealAnchor, iso_utc
 from app.seal import ledger, merkle
@@ -70,7 +70,15 @@ def run_batch(session: Session, actor: str = "scheduler", ip: str | None = None)
             except ValueError:
                 raise ChainError("pending transaction does not match this network or data key") from None
             root, proofs = merkle.build([bytes.fromhex(h) for _, h in entries])
-            tx = chain.anchor(root, len(entries), bytes.fromhex(raw))
+            try:
+                tx = chain.anchor(root, len(entries), bytes.fromhex(raw))
+            except ChainRejected as e:
+                # Final refusal: free the slot, the next pass batches these seals again.
+                session.delete(pending)
+                audit.log(session, "anchor", actor, target=f"root:{root.hex()}", result=f"rejected: {e}", ip=ip)
+                session.commit()
+                log.error("anchor batch of %d seals rejected (%s), will be rebuilt", len(entries), e)
+                raise
             anchor = Anchor(batch_root_hex=root.hex(), count=len(entries), tx_hash=tx.tx_hash,
                             block_number=tx.block_number, chain_id=chain.chain_id,
                             onchain_index=tx.onchain_index, status="confirmed")
@@ -111,6 +119,7 @@ def resync_local_chain(session: Session) -> int:
     ids = [a.id for a in stale]
     session.execute(delete(SealAnchor).where(SealAnchor.anchor_id.in_(ids)))
     session.execute(delete(Anchor).where(Anchor.id.in_(ids)))
+    session.execute(delete(AnchorSubmission))  # signed for the chain that no longer exists
     session.commit()
     log.warning("local chain was reset: forgot %d old batches, their seals will be re-anchored", len(ids))
     return len(ids)

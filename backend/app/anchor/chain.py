@@ -38,6 +38,10 @@ class ChainError(Exception):
     """Network down, not enough gas, wrong key... Seals keep working; anchoring retries later."""
 
 
+class ChainRejected(ChainError):
+    """Final: this signed transaction can never anchor its batch. Safe to build a new one."""
+
+
 @dataclass
 class AnchorTx:
     tx_hash: str
@@ -116,12 +120,16 @@ class Web3Chain:
             try:
                 self._w3.eth.get_transaction(tx_hash)
             except TransactionNotFound:
+                self._refuse_if_nonce_spent(root, raw)
                 # A retry uses exactly the same signed bytes, nonce and transaction hash.
                 self._w3.eth.send_raw_transaction(raw)
             receipt = self._w3.eth.wait_for_transaction_receipt(tx_hash, timeout=self._timeout_s)
-            if receipt["status"] != 1:
-                raise ChainError("anchor transaction reverted")
             self._wait_confirmations(receipt["blockNumber"])
+            settled = self._w3.eth.get_transaction_receipt(tx_hash)
+            if settled["blockHash"] != receipt["blockHash"]:
+                raise ChainError("block reorganisation, will retry")
+            if receipt["status"] != 1:
+                raise ChainRejected("anchor transaction reverted")
             events = self._contract.events.Anchored().process_receipt(receipt)
         except ChainError:
             raise
@@ -133,6 +141,16 @@ class Web3Chain:
             raise ChainError("unexpected anchor receipt")
         return AnchorTx(tx_hash="0x" + bytes(tx_hash).hex().removeprefix("0x"),
                         block_number=receipt["blockNumber"], onchain_index=int(events[0]["args"]["id"]))
+
+    def _refuse_if_nonce_spent(self, root: bytes, raw: bytes) -> None:
+        """Our transaction is unknown to the node. If another confirmed one used its nonce, it can
+        never be mined; if the root is on-chain anyway, keep the record for a person to reconcile."""
+        settled_block = max(0, self._w3.eth.block_number - self._confirmations + 1)
+        if self._w3.eth.get_transaction_count(self._account.address, settled_block) <= transaction_nonce(raw):
+            return
+        if self._contract.functions.anchored(root).call():
+            raise ChainError("root is on-chain but its transaction is unknown to this node")
+        raise ChainRejected("nonce was used by another transaction")
 
     def _wait_confirmations(self, block: int) -> None:
         deadline = time.monotonic() + self._timeout_s
@@ -156,6 +174,17 @@ class Web3Chain:
             return int(self._contract.functions.total().call())
         except Exception as e:
             raise ChainError(f"cannot read total: {type(e).__name__}") from e
+
+
+def transaction_nonce(raw: bytes) -> int:
+    from eth_account.typed_transactions import TypedTransaction
+    from hexbytes import HexBytes
+
+    if raw[0] <= 0x7F:  # EIP-2718 envelope; a legacy transaction is a bare RLP list (>= 0xc0)
+        return int(TypedTransaction.from_bytes(HexBytes(raw)).as_dict()["nonce"])
+    import rlp
+
+    return int.from_bytes(rlp.decode(raw)[0], "big")
 
 
 class MemoryChain:

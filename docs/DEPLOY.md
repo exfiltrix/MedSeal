@@ -55,7 +55,7 @@ authenticator app, sign in at `https://<domain>/login`, set your own password. C
 `/admin/users` (roles: doctor, operator, auditor, client, admin). Register each scanner gateway as a device
 (`POST /backend/devices` as an admin); keep its token on the gateway. Web operators need a personal account with an exact matching hospital. The server picks the lowest-ID certified active device at that hospital. Admin web sealing also needs a hospital.
 
-A single PostgreSQL advisory lock covers migrations, the built-in model and initial backfills. If the worker stops between broadcast and confirmation, preserve the encrypted `anchor_submissions` state and data key. Restart with the same chain and contract to resume the same signed transaction. Investigate a stuck or reverted transaction before any manual changes.
+A single PostgreSQL advisory lock covers migrations, the built-in model and initial backfills. If the worker stops between broadcast and confirmation, preserve the encrypted `anchor_submissions` state and data key. Restart with the same chain and contract to resume the same signed transaction. A transaction the chain finally refused (reverted, or its nonce was spent by another confirmed one) is dropped by itself, recorded in the audit log as `rejected: …`, and its seals go into a new batch. Investigate any other stuck transaction before manual changes.
 
 The schema is created and upgraded by the backend on start (Alembic). `GET /backend/health/ready` must say
 `{"ok": true}` (database, schema, trust root).
@@ -66,7 +66,7 @@ The schema is created and upgraded by the backend on start (Alembic). `GET /back
 |---|---|---|
 | Ledger integrity | `GET /backend/ledger/check` | `ok: true` |
 | Audit trail integrity | `GET /backend/audit/check` (admin/auditor) | `ok: true` |
-| Anchoring | `GET /backend/anchors` | `pending` small, batches every 10 min |
+| Anchoring | `GET /backend/anchors` | `pending` small, batches every 10 min; audit action `anchor` with `rejected: …` means a refused transaction was dropped and its seals are batched again: check the contract owner and gas |
 | Readiness | `GET /backend/health/ready` | `ok: true` |
 | Logs | `docker compose logs api worker` | JSON lines with `request_id`; no image data, no patient identifiers |
 
