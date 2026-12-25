@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE, isCrossSite } from "@/lib/session";
+import { demoToken } from "@/lib/demoMode";
 
 // First barrier in front of everything that needs a signed-in person (personal accounts; the
 // backend decides roles). Pages without a session cookie go to /login and come back afterwards;
@@ -14,7 +15,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ detail: "Cross-site request refused" }, { status: 403 });
   }
   if (pathname.startsWith("/api/session/login")) return NextResponse.next();
-  if (request.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
+  if (demoToken(request.headers) || request.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
   if (pathname.startsWith("/api/")) return NextResponse.json({ detail: "Not signed in" }, { status: 401 });
   const login = new URL("/login", request.url);
   login.searchParams.set("next", PAGES.some((p) => pathname.startsWith(p)) ? pathname + search : "/");

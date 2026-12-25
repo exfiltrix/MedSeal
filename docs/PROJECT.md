@@ -158,10 +158,10 @@ MedSeal защищает медицинские снимки от подмены
 Запускает блокчейн, контракт и сервер. Сайт запускается во втором терминале:
 
 ```bash
-cd by_billy/frontend && npm run build && npm run start
+cd by_billy/frontend && npm run demo
 ```
 
-Сайт: http://localhost:3000. Логин, пароль и свежий одноразовый код для локального демо:
+Сайт: http://localhost:3000. `npm run demo` открывает все страницы без входа, от имени администратора, и только на этом компьютере. Обычный режим с входом: `npm run build && npm run start`. Логин, пароль и свежий одноразовый код для него:
 
 ```bash
 cd backend && .venv/bin/python -m scripts.demo_login

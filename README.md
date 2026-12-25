@@ -158,6 +158,10 @@ cd by_billy/frontend
 npm run build && npm run start   # http://localhost:3000
 ```
 
+To show the product without signing in, copy the backend's `MEDSEAL_ADMIN_TOKEN` into `MEDSEAL_DEMO_ADMIN_TOKEN`
+(`.env.local`) and run `npm run demo`: every page opens as the administrator. It listens on this laptop
+only (127.0.0.1) and never works against a remote backend; the sign-in itself stays in the product.
+
 `npm run start` listens on all interfaces, so a phone on the same Wi-Fi can open
 `http://<your-lan-ip>:3000` (`ipconfig getifaddr en0`). The backend must allow that origin:
 `MEDSEAL_CORS_ORIGIN_REGEX` already covers private `10./172.16-31./192.168.` addresses on port 3000.

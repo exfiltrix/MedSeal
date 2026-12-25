@@ -12,6 +12,7 @@ export type Me = {
   active: boolean;
   mfa: boolean;
   must_change_password: boolean;
+  demo?: boolean; // shown without sign-in (src/lib/demoMode.ts)
 };
 export type CreatedUser = Me & { mfa_provisioning_uri?: string };
 

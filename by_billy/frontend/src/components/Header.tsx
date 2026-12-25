@@ -23,8 +23,8 @@ const LINKS = [
 
 // The signed-in person, if any (src/lib/sessionApi.ts). The cookie is httpOnly, so asking the
 // server is the only way to know; a 401 simply means "not signed in" and is not an error here.
-function useMe(): Me | null {
-  const [me, setMe] = useState<Me | null>(null);
+function useMe(): Me | null | undefined {
+  const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined: not answered yet
   useEffect(() => {
     sessionApi.me().then(setMe).catch(() => setMe(null));
   }, []);
@@ -32,7 +32,7 @@ function useMe(): Me | null {
 }
 
 // Unread-alert badge: only for someone who can read the inbox, so no other page ever polls it.
-function useUnreadCount(pathname: string, me: Me | null): number | null {
+function useUnreadCount(pathname: string, me: Me | null | undefined): number | null {
   const [count, setCount] = useState<number | null>(null);
   const canRead = !!me && !me.must_change_password && (me.role === "doctor" || me.role === "admin");
   useEffect(() => {
@@ -83,7 +83,7 @@ export default function Header() {
           <span className="hidden text-lg font-semibold tracking-tight sm:inline">MedSeal</span>
         </Link>
 
-        {me ? (
+        {me === undefined || me?.demo ? null : me ? (
           // On a phone the account links always take their own row: they never fit beside the rest.
           <div className="order-last flex basis-full items-center justify-end gap-1 text-sm md:order-none md:basis-auto">
             {me.role === "admin" && (

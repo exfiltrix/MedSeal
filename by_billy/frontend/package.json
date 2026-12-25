@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "demo": "next build && MEDSEAL_DEMO_NO_LOGIN=1 next start -H 127.0.0.1",
     "lint": "eslint"
   },
   "dependencies": {
