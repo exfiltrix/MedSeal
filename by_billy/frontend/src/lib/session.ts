@@ -77,19 +77,3 @@ export async function proxyAsUser(req: NextRequest, path: string, init: RequestI
   if (!gate.ok) return gate.response;
   return forward(path, gate.token, init);
 }
-
-export type Me = { id: number; username: string; full_name: string; role: string; hospital: string; must_change_password: boolean };
-
-// For the few handlers that act with a machine credential (web sealing uses the gateway's device
-// token): the user's role is checked against the backend first, so the device token only ever
-// works for a signed-in operator or admin.
-export async function requireRole(req: NextRequest, roles: string[]): Promise<{ ok: true; me: Me } | { ok: false; response: NextResponse }> {
-  const gate = sessionGate(req);
-  if (!gate.ok) return gate;
-  const res = await fetch(`${BACKEND_URL}/auth/me`, { headers: { Authorization: `Bearer ${gate.token}` }, cache: "no-store" });
-  if (!res.ok) return { ok: false, response: json("Not signed in", 401) };
-  const me = (await res.json()) as Me;
-  if (me.must_change_password) return { ok: false, response: json("Password change required", 403) };
-  if (!roles.includes(me.role)) return { ok: false, response: json(`Role required: ${roles.join(" or ")}`, 403) };
-  return { ok: true, me };
-}

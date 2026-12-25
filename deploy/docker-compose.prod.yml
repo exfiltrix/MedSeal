@@ -29,7 +29,8 @@ x-backend: &backend
     - keys:/data/keys
     - storage:/data/storage
     - anchors:/data/anchors
-    - home:/data/home          # AI model weights cache (~/.torchxrayvision)
+    - home:/data/home
+    - ${MEDSEAL_WATCH_HOST_DIR:-./watch}:/data/watch
   depends_on:
     db: { condition: service_healthy }
   networks: [data, app, egress]
@@ -84,7 +85,6 @@ services:
     image: medseal-frontend:latest
     environment:
       MEDSEAL_BACKEND_URL: http://api:8000/api
-      MEDSEAL_DEVICE_TOKEN: ${MEDSEAL_DEVICE_TOKEN:-}
     depends_on: [api]
     networks: [app]
 

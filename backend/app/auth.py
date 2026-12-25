@@ -198,7 +198,15 @@ def require_seal_owner(
         found = _session_user(session, request, token)
         if found is not None and found[0].role == "admin":
             return
+        if found and found[0].role == "operator" and found[0].hospital.strip():
+            owned = session.scalar(select(Seal.id).join(Device).where(
+                Seal.id == seal_id, Device.hospital == found[0].hospital))
+            if owned is None:
+                raise HTTPException(404, "Sealed file not found")
+            return
         raise _deny(session, request, "device?", 401, "Invalid device or admin token")
+    if device.revoked:
+        raise HTTPException(403, "Device is revoked")
     row = session.get(Seal, seal_id)
     if row is None or row.device_id != device.id:
         raise _deny(session, request, f"device:{device.name}", 403, "This seal belongs to another device")
@@ -232,12 +240,23 @@ def require_device(
 ) -> Device:
     """Resolves the device from its bearer token. Never trust a client-supplied device_id."""
     try:
-        token_hash = hash_token(_bearer(authorization))
+        token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "device?", e.status_code, e.detail) from None
-    device = session.scalar(select(Device).where(Device.token_hash == token_hash))
+    device = session.scalar(select(Device).where(Device.token_hash == hash_token(token)))
     if device is None:
-        raise _deny(session, request, "device?", 401, "Invalid device token")
+        found = _session_user(session, request, token)
+        if not found:
+            raise _deny(session, request, "device?", 401, "Invalid device token")
+        user = found[0]
+        if user.role not in ("operator", "admin") or not user.hospital.strip():
+            raise _deny(session, request, request.state.actor, 403, "Operator with hospital required")
+        from app.seal.keys import device_certificate_valid
+
+        active = select(Device).where(Device.hospital == user.hospital, Device.revoked.is_(False))
+        device = next((d for d in session.scalars(active.order_by(Device.id)) if device_certificate_valid(d)), None)
+        if device is None:
+            raise HTTPException(409, "No active certified device for this hospital")
     if device.revoked:
         raise _deny(session, request, f"device:{device.name}", 403, "Device is revoked")
     return device

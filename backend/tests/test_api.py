@@ -793,9 +793,11 @@ def test_concurrent_seals_from_several_processes_keep_the_ledger_intact(client, 
 
 
 def test_web_sealing_names_the_operator_in_the_audit(client, device):
-    """The site seals with the gateway's device token on behalf of a signed-in operator."""
+    from tests.test_accounts import _signed_in
+
+    operator = _signed_in(client, "aziza", "operator", hospital=device["hospital"])
     r = client.post("/api/seal", files={"file": ("x.png", xray_png(seed=500))},
-                    headers=device["auth"] | {"X-MedSeal-Operator": "aziza"})
+                    headers=operator | {"X-MedSeal-Operator": "someone-else"})
     assert r.status_code == 200
     client.post("/api/seal", files={"file": ("x.png", xray_png(seed=501))},
                 headers=device["auth"] | {"X-MedSeal-Operator": "bad name\r\n"})

@@ -38,6 +38,8 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
 
     existing = ledger.find_by_uid(session, image.uid) if image.uid else None
     if existing is not None:
+        if existing.device_id != device.id:
+            raise SealError(409, "Cannot issue another seal for this image")
         if core.changed_tiles(image.px, ledger.to_record(existing)):
             raise SealError(409, f"Image {image.uid} is already sealed with different pixels (seal {existing.id})")
         return existing, 0.0
@@ -49,6 +51,8 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
         match = recovery.find_content_match(session, image.px, shape_json, str(image.px.dtype))
         if match:
             candidate, fraction = match
+            if candidate.device_id != device.id:
+                raise SealError(409, "Cannot issue another seal for this image")
             if fraction >= 1.0:
                 return candidate, 0.0
             raise SealError(409, f"Image is derived from sealed image #{candidate.id}")

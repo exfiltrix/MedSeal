@@ -132,14 +132,14 @@ def review(request: Request, item_id: int, session: Session = Depends(get_sessio
 
 
 def _check_gateway(access: InboxAccess) -> None:
-    if access.hospital is not None and access.hospital != settings.gateway_hospital:
+    if access.hospital is not None and access.hospital not in watcher.hospitals():
         raise HTTPException(403, "No gateway for this hospital")
 
 
 @router.get("/automation")
 def automation_status(access: InboxAccess = Depends(require_doctor)):
     _check_gateway(access)
-    return watcher.status() | {"warmup": settings.warmup and settings.ai_enabled}
+    return watcher.status(access.hospital) | {"warmup": settings.warmup and settings.ai_enabled}
 
 
 @router.post("/automation/run")
@@ -148,7 +148,7 @@ def automation_run_now(request: Request, session: Session = Depends(get_session)
     """Process the watched folders right now instead of waiting for the next poll."""
     _check_gateway(access)
     t0 = time.perf_counter()
-    sealed, verified = watcher.run_once()
+    sealed, verified = watcher.run_once(access.hospital)
     audit.log(session, "automation_run", access.actor, result=f"sealed:{sealed},verified:{verified}",
               ip=audit.client_ip(request))
     session.commit()

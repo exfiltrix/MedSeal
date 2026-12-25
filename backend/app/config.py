@@ -1,4 +1,6 @@
 """Runtime settings. Everything can be overridden with MEDSEAL_* environment variables."""
+import json
+import re
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +16,17 @@ load_dotenv(BACKEND_DIR / ".env", override=False)
 
 def _path(env: str, default: Path) -> Path:
     return Path(os.environ.get(env, default))
+
+
+def watch_mapping(raw: str) -> dict[str, str]:
+    folders = json.loads(raw)
+    if not isinstance(folders, dict) or any(
+        not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name)
+        or not isinstance(org, str) or not org.strip() or org != org.strip() or len(org) > 300
+        for name, org in folders.items()
+    ) or len(set(folders.values())) != len(folders):
+        raise ValueError("Invalid MEDSEAL_WATCH_HOSPITALS mapping")
+    return folders
 
 
 @dataclass
@@ -81,6 +94,9 @@ class Settings:
     # Automation (app/automation/watcher.py): watched folders, sealing gateway, model warm-up.
     watch_enabled: bool = os.environ.get("MEDSEAL_WATCH", "1") != "0"
     watch_dir: Path = _path("MEDSEAL_WATCH_DIR", BACKEND_DIR.parent / "data" / "watch")
+    watch_hospitals: dict[str, str] = field(
+        default_factory=lambda: watch_mapping(os.environ.get("MEDSEAL_WATCH_HOSPITALS", "{}"))
+    )
     watch_interval_s: float = float(os.environ.get("MEDSEAL_WATCH_INTERVAL", "2"))
     gateway_name: str = os.environ.get("MEDSEAL_GATEWAY_NAME", "Shlyuz-Auto")
     gateway_hospital: str = os.environ.get("MEDSEAL_GATEWAY_HOSPITAL", "Namangan viloyat shifoxonasi")

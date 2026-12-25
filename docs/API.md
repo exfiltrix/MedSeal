@@ -20,7 +20,7 @@ Device: `{id, name, hospital, public_key_hex, revoked, created_at}` (create also
 sha256 (`token_hash`) is stored. That token — not `device_id` — is what proves a request comes from a given
 scanner gateway, so keep it as secret as the private key: never in a browser-exposed `NEXT_PUBLIC_*` var. The demo
 gateway's device is created with `backend/scripts/create_demo_device.py` (bypasses HTTP, no admin token needed for
-that one bootstrap step), and the frontend reads its token from a server-only env var — see `POST /seal` below.
+that one bootstrap step), and its token stays with the gateway.
 
 ## Seal
 `POST /seal` — form: `file`; **`Authorization: Bearer <device token>`** — the device is resolved from the token,
@@ -34,8 +34,9 @@ there is no `device_id` field anymore (a client can no longer seal as an arbitra
 - Sealing the same image again returns the existing seal (same `seal_id`).
 - `409` if the image ID is already sealed with different pixels, or (P1-03) if an image with no ID is a partial content match of an already-sealed image ("Image is derived from sealed image #N").
 - `root` is 64 hex chars; show a short form in the UI (e.g. first 8 + "…").
-- The frontend never talks to this endpoint directly: `by_billy/frontend/src/app/api/seal/route.ts` is a Next.js
-  route handler that adds the token server-side from `MEDSEAL_DEVICE_TOKEN` (see `by_billy/frontend/.env.example`).
+- For the website the server forwards a personal operator or administrator session. The backend chooses
+  the lowest-ID active certified device at that account's hospital. Missing hospital gives 403, no matching
+  device gives 409. A matching seal from any other device gives a generic 409 and no QR token.
 
 ### Website sign-in (production; replaced the P1-01 Basic Auth)
 People sign in at `/login`. `POST /api/session/login` (Next.js) calls the backend `POST /auth/login` and stores
@@ -43,11 +44,10 @@ the session token in an httpOnly, Secure, SameSite=Strict cookie — the page's 
 handlers (`by_billy/frontend/src/lib/session.ts`) forward it as `Authorization: Bearer …`; the backend decides
 every role. `src/proxy.ts` sends pages without a session to `/login?next=…` and answers `401` on their API
 routes; state-changing requests whose `Sec-Fetch-Site`/`Origin` is another site get `403` (CSRF), on top of
-the SameSite cookie. Web sealing still uses the gateway's device token server-side (`MEDSEAL_DEVICE_TOKEN`), but
-only after the backend confirms the signed-in user is an operator or admin; the backend audit then reads
-`device:<name> via user:<username>`. `/api/seal` rejects bodies over 50 MB with `413` before reading them.
+the SameSite cookie. An operator's audit actor is derived from that session.
+The web endpoint rejects requests larger than 50 MB with 413.
 
-`GET /seal/{id}/file` — sealed file to download: DICOM with patient tags removed (pixels unchanged) / PNG with `medseal_uid` chunk (pixels unchanged; every other text chunk and EXIF removed). **SEC-01:** requires a device bearer token *or* the admin token (`401` without one); the frontend's own `/api/seal/[id]/file` route handler forwards the device token server-side.
+`GET /seal/{id}/file` — sealed file to download: DICOM with patient tags removed (pixels unchanged) / PNG with `medseal_uid` chunk (pixels unchanged; every other text chunk and EXIF removed). **SEC-01:** requires a device bearer token *or* the admin token (`401` without one); the site forwards a personal session (administrator or operator of the owning hospital).
 **For the demo, verify the downloaded file** — a PNG that never went through `/seal` has no `medseal_uid` and is always `unsigned`.
 
 `GET /seals?limit=50` — latest seals (same shape as the `POST /seal` response, without `seal_ms`). **SEC-01:** same auth as the file download above (`401` without a device or admin token) — sealed files were previously listable by anyone.
@@ -108,6 +108,8 @@ only after the backend confirms the signed-in user is an operator or admin; the 
 `action` = `seal | verify | device_create | device_revoke | anchor | auth_failed`; `actor` = `admin`, `device:<name>`, `anonymous`, `inbox:upload|folder`, `patient-qr`, `scheduler`. There is no endpoint that changes or deletes audit rows.
 
 ## Automation (no clicks)
+Set `MEDSEAL_WATCH_HOSPITALS` to a JSON mapping such as `{"east":"Alpha","west":"Beta"}`. Each mapped directory contains the two folders below. Other directories and symbolic links are ignored. With no map, the single demo hospital uses the two folders directly.
+
 Folders (backend setting `MEDSEAL_WATCH_DIR`, default `data/watch`), polled every 2 s while the backend runs (`MEDSEAL_WATCH=0` turns it off):
 - `scanner/` — the X-ray machine drops files here → sealed by the gateway device `Shlyuz-Auto` → sealed copy moved to `incoming/`.
 - `incoming/` — images arriving at the doctor → verified → inbox. Done files go to `<folder>/processed/`, unreadable ones to `failed/`.
