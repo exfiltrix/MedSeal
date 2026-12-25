@@ -29,6 +29,7 @@ if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_USE_MOCK ==
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  experimental: { proxyClientMaxBodySize: "51mb" }, // allow the 50 MiB upload plus multipart framing
   output: "standalone", // self-contained server for the container image (Dockerfile)
   allowedDevOrigins: lanHosts,
   poweredByHeader: false,

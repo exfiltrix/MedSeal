@@ -1,72 +1,63 @@
 #!/usr/bin/env bash
-# One command before the demo: local blockchain + MedSealAnchor contract + backend.
-#   ./demo.sh          (Ctrl+C stops the backend and the chain it started)
-# Seals are anchored automatically every 15 s here (MEDSEAL_ANCHOR_INTERVAL), no curl needed.
-# The frontend runs separately: cd by_billy/frontend && npm run dev
+# Start a fresh offline rehearsal. No shared database, backend/.env or remote blockchain.
 set -euo pipefail
-root=$(cd "$(dirname "$0")" && pwd)
-env_file="$root/backend/.env"
-rpc_url=http://127.0.0.1:8545
-port="${MEDSEAL_PORT:-8000}"
-say() { echo -e "\033[36m▶ $*\033[0m"; }
+umask 077
+cd "$(dirname "$0")"
+root=$(pwd -P)
+web="$root/by_billy/frontend"
+hardhat="$root/contracts/node_modules/.bin/hardhat"
+[[ -x "$hardhat" && -x backend/.venv/bin/uvicorn && -x "$web/node_modules/.bin/next" &&
+   -f "$web/.next/standalone/server.js" && -s contracts/artifacts/contracts/MedSealAnchor.sol/MedSealAnchor.json ]] ||
+  { echo "FAIL prepare local tools, contract and website first (docs/DEMO.md)"; exit 1; }
+state=$(mktemp -d "${TMPDIR:-/tmp}/medseal-stage.XXXXXXXX")
+touch "$state/.medseal-demo"
+source scripts/demo_env.sh "$state"
+echo "Rehearsal directory $demo_state"
+echo "Private credentials in accounts.json. Do not project this file."
+(cd backend && .venv/bin/python -m scripts.preflight --before-start)
+(cd backend && .venv/bin/python -m scripts.rehearsal)
 
-rpc() {
-  curl -s -m 2 -X POST -H 'content-type: application/json' \
-    --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}" "$rpc_url"
+children=()
+cleanup() {
+  for pid in "${children[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait || true
 }
-
-if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "port $port is busy — is the backend already running? Stop it first (Ctrl+C in its terminal)."
-  exit 1
-fi
-[ -x "$root/backend/.venv/bin/uvicorn" ] || { echo "backend venv missing: see CLAUDE.md (Команды)"; exit 1; }
-[ -d "$root/contracts/node_modules" ] || { say "installing contract tools"; (cd "$root/contracts" && npm ci --silent); }
-
-# 1. backend/.env with local-chain settings (never overwritten if it exists)
-if [ ! -f "$env_file" ]; then
-  say "creating backend/.env for the local chain"
-  # Account #0 of every Hardhat node, derived from Hardhat's public test mnemonic, so no key
-  # is stored in this repo. Public test key: NEVER use it on a real network.
-  dev_key=$(cd "$root/contracts" && node -e 'console.log(require("ethers").Wallet.fromPhrase(
-    "test test test test test test test test test test test junk").privateKey)')
-  umask 077
-  cat > "$env_file" <<EOF
-MEDSEAL_ADMIN_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
-# Account #0 of the local Hardhat node: public test key, NEVER use it on a real network.
-RPC_URL=$rpc_url
-ANCHOR_PRIVATE_KEY=$dev_key
-CONTRACT_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
-CHAIN_ID=31337
-EXPLORER_URL=
-EOF
-fi
-grep -q "^RPC_URL=$rpc_url" "$env_file" || { echo "backend/.env points to another chain (not $rpc_url) — not touching it"; exit 1; }
-
-# 2. local chain (reuse it if it is already running)
-node_pid=""
-if ! rpc eth_chainId '[]' | grep -q result; then
-  say "starting local blockchain (log: contracts/node.log)"
-  (cd "$root/contracts" && exec npx hardhat node > node.log 2>&1) &
-  node_pid=$!
-  for _ in $(seq 60); do rpc eth_chainId '[]' | grep -q result && break; sleep 0.5; done
-  rpc eth_chainId '[]' | grep -q result || { echo "chain did not start, see contracts/node.log"; exit 1; }
-fi
-cleanup() { [ -n "$node_pid" ] && kill "$node_pid" 2>/dev/null && say "local blockchain stopped"; }
 trap cleanup EXIT
-
-# 3. contract: deploy if the address in .env has no code (fresh node), keep .env in sync
-addr=$(grep '^CONTRACT_ADDRESS=' "$env_file" | cut -d= -f2)
-if rpc eth_getCode "[\"$addr\",\"latest\"]" | grep -q '"result":"0x"'; then
-  say "deploying MedSealAnchor"
-  new_addr=$(cd "$root/contracts" && npx hardhat run scripts/deploy.js --network localhost | grep '^CONTRACT_ADDRESS=' | cut -d= -f2)
-  if [ "$new_addr" != "$addr" ]; then
-    sed -i.bak "s/^CONTRACT_ADDRESS=.*/CONTRACT_ADDRESS=$new_addr/" "$env_file" && rm -f "$env_file.bak"
-    say "CONTRACT_ADDRESS updated in backend/.env"
-  fi
-fi
-say "blockchain ready — contract $(grep '^CONTRACT_ADDRESS=' "$env_file" | cut -d= -f2)"
-
-# 4. backend (reachable from phones on the same Wi-Fi too)
-say "backend on http://localhost:$port (Swagger: /docs). Ctrl+C to stop."
-cd "$root/backend"
-MEDSEAL_ANCHOR_INTERVAL="${MEDSEAL_ANCHOR_INTERVAL:-15}" .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "$port"
+trap 'exit 130' INT TERM
+# Hardhat prints test account secrets on boot. Discard that output completely.
+(cd contracts && exec "$hardhat" node --hostname 127.0.0.1 > /dev/null 2>&1) &
+children+=("$!")
+for _ in {1..50}; do
+  if curl --noproxy '*' -fsS -m 1 -H "Content-Type: application/json" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC_URL" 2>/dev/null |
+    grep -q '"0x7a69"'; then break; fi
+  sleep .2
+done
+kill -0 "${children[0]}" || { echo "FAIL local chain"; exit 1; }
+address=$(cd contracts && "$hardhat" run --no-compile scripts/deploy.js --network localhost |
+          sed -n 's/^CONTRACT_ADDRESS=//p')
+[[ $address =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "FAIL deployment"; exit 1; }
+echo "$address" > "$demo_state/contract"
+export CONTRACT_ADDRESS="$address"
+mkdir -p "$web/.next/standalone/.next/static"
+cp -R "$web/.next/static/." "$web/.next/standalone/.next/static/"
+(cd "$web/.next/standalone" && HOSTNAME=127.0.0.1 PORT=3000 exec node server.js > "$demo_state/web.log" 2>&1) &
+children+=("$!")
+(
+  # Public local development account, derived only inside the loopback backend process.
+  ANCHOR_PRIVATE_KEY=$(cd contracts && node -e 'process.stdout.write(require("ethers").Wallet.fromPhrase(
+    "test test test test test test test test test test test junk").privateKey)')
+  export ANCHOR_PRIVATE_KEY
+  cd backend
+  exec .venv/bin/uvicorn app.main:app --no-proxy-headers --no-access-log --host 127.0.0.1 \
+    --port "${MEDSEAL_PORT:-8000}" > "$demo_state/api.log" 2>&1
+) &
+children+=("$!")
+echo "Website $MEDSEAL_FRONTEND_URL"
+echo "Run scripts/preflight.sh \"$demo_state\" before presenting. Stop with Ctrl+C."
+while true; do
+  for pid in "${children[@]}"; do
+    kill -0 "$pid" 2>/dev/null || { echo "FAIL demo service exited, check logs in $demo_state"; exit 1; }
+  done
+  sleep 1
+done

@@ -26,6 +26,9 @@ export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 // With NEXT_PUBLIC_API_URL=http://localhost:8000/api the site also works when opened from another
 // device (http://<laptop IP>:3000): the browser then talks to the backend on that same host.
 function resolveBase(raw: string | undefined): string {
+  if (!raw && typeof window !== "undefined" && window.location.hostname === "127.0.0.1") {
+    return "http://127.0.0.1:8000/api";
+  }
   if (!raw || typeof window === "undefined") return raw ?? "";
   const url = new URL(raw);
   if (["localhost", "127.0.0.1"].includes(url.hostname)) url.hostname = window.location.hostname;

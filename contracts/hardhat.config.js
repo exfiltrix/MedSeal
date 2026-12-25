@@ -1,5 +1,7 @@
 // Secrets come from backend/.env (gitignored) — the same file the backend reads.
-require("dotenv").config({ path: require("path").join(__dirname, "..", "backend", ".env") });
+if (process.env.PYTHON_DOTENV_DISABLED !== "1") {
+  require("dotenv").config({ path: require("path").join(__dirname, "..", "backend", ".env") });
+}
 require("@nomicfoundation/hardhat-toolbox");
 
 const key = process.env.ANCHOR_PRIVATE_KEY;

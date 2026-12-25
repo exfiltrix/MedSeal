@@ -13,6 +13,9 @@ export function proxy(request: NextRequest) {
   if (isCrossSite(request.method, request.headers)) {
     return NextResponse.json({ detail: "Cross-site request refused" }, { status: 403 });
   }
+  if (pathname === "/api/seal" && Number(request.headers.get("content-length")) > 50 * 1024 * 1024) {
+    return NextResponse.json({ detail: "File is too large" }, { status: 413 });
+  }
   if (pathname.startsWith("/api/session/login")) return NextResponse.next();
   if (request.cookies.get(SESSION_COOKIE)?.value) return NextResponse.next();
   if (pathname.startsWith("/api/")) return NextResponse.json({ detail: "Not signed in" }, { status: 401 });

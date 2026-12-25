@@ -9,7 +9,9 @@ export async function POST(req: NextRequest) {
   if (!Number.isSafeInteger(size) || size <= 0 || size > 51 * 1024 * 1024) {
     return NextResponse.json({ detail: "File is too large" }, { status: 413 });
   }
+  const body = await req.formData().catch(() => null);
+  if (!body) return NextResponse.json({ detail: "Invalid multipart upload" }, { status: 415 });
   return forward(req, "/verify", req.cookies.get(SESSION_COOKIE)?.value, {
-    method: "POST", body: await req.formData(),
+    method: "POST", body,
   });
 }
