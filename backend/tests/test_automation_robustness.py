@@ -37,11 +37,11 @@ def test_one_broken_file_does_not_stall_the_queue(client, watched, monkeypatch):
     real_process = inbox_mod.process
     calls: list[str] = []
 
-    def exploding(session, data, file_name, source):
+    def exploding(session, data, file_name, source, **kwargs):
         calls.append(file_name)
         if file_name == "b_broken.png":
             raise RuntimeError("simulated database failure")
-        return real_process(session, data, file_name, source)
+        return real_process(session, data, file_name, source, **kwargs)
 
     monkeypatch.setattr(inbox_mod, "process", exploding)
     assert watcher.run_once() == (0, 2)  # both good files still verified

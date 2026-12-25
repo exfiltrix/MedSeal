@@ -8,6 +8,7 @@ Two kinds of token:
 import hashlib
 import hmac
 import secrets
+from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import select
@@ -100,11 +101,18 @@ def _token_matches(token: str, expected: str) -> bool:
     return bool(expected) and hmac.compare_digest(token.encode(), expected.encode())
 
 
+@dataclass(frozen=True)
+class InboxAccess:
+    actor: str
+    hospital: str | None  # None is reserved for administrators
+    upload_hospital: str | None
+
+
 def require_doctor(
     request: Request,
     authorization: str | None = Header(default=None),
     session: Session = Depends(get_session),
-) -> str:
+) -> InboxAccess:
     """Authorize the doctor's cabinet: /inbox*, review and /automation*.
 
     The inbox holds real medical images (`result_json` carries the rendered preview), so it must
@@ -115,12 +123,18 @@ def require_doctor(
         token = _bearer(authorization)
     except HTTPException as e:
         raise _deny(session, request, "doctor?", e.status_code, e.detail) from None
-    if _token_matches(token, settings.doctor_token) or _token_matches(token, settings.admin_token):
-        return "admin" if _token_matches(token, settings.admin_token) else "doctor"
+    if not settings.production:
+        if _token_matches(token, settings.admin_token):
+            return InboxAccess("admin", None, None)
+        if _token_matches(token, settings.doctor_token) and settings.gateway_hospital.strip():
+            return InboxAccess("doctor", settings.gateway_hospital, settings.gateway_hospital)
     found = _session_user(session, request, token)
     if found is not None:
-        if found[0].role in ("doctor", "admin"):
-            return f"user:{found[0].username}"
+        user = found[0]
+        if user.role == "admin":
+            return InboxAccess(request.state.actor, None, user.hospital or None)
+        if user.role == "doctor" and user.hospital and user.hospital.strip():
+            return InboxAccess(request.state.actor, user.hospital, user.hospital)
         raise _deny(session, request, f"user:{found[0].username}", 403, "Doctor role required")
     raise _deny(session, request, "doctor?", 401, "Invalid doctor token")
 

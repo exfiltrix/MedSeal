@@ -81,7 +81,7 @@ def _summarize(result: dict) -> dict:
     }
 
 
-def find_folder_item(session: Session, file_name: str, content_sha256: str) -> InboxItem | None:
+def find_folder_item(session: Session, file_name: str, content_sha256: str, hospital: str | None) -> InboxItem | None:
     """The row this exact watched file already produced, if any.
 
     The watcher commits the inbox row before moving the file out of incoming/, so a crash in
@@ -92,23 +92,23 @@ def find_folder_item(session: Session, file_name: str, content_sha256: str) -> I
     """
     return session.scalar(
         select(InboxItem)
-        .where(InboxItem.source == "folder", InboxItem.file_name == file_name[:300],
+        .where(InboxItem.hospital == hospital, InboxItem.source == "folder", InboxItem.file_name == file_name[:300],
                InboxItem.content_sha256 == content_sha256)
         .order_by(InboxItem.id.desc())
         .limit(1)
     )
 
 
-def process(session: Session, data: bytes, file_name: str, source: str) -> InboxItem:
+def process(session: Session, data: bytes, file_name: str, source: str, *, hospital: str | None, actor: str = "", ip: str | None = None) -> InboxItem:
     """Verify one file and store it in the inbox. Unreadable files become red 'error' items.
 
     Raises nothing for a bad image: an unreadable file is a triage outcome the doctor must see,
     not a crash. The caller (watcher) is responsible for its own I/O errors.
     """
     digest = hashlib.sha256(data).hexdigest()
-    item = find_folder_item(session, file_name, digest) if source == "folder" else None
+    item = find_folder_item(session, file_name, digest, hospital) if source == "folder" else None
     if item is None:
-        item = InboxItem(file_name=file_name[:300], source=source, content_sha256=digest, state="processing",
+        item = InboxItem(hospital=hospital, file_name=file_name[:300], source=source, content_sha256=digest, state="processing",
                          status=PENDING, severity=PENDING)
         session.add(item)
     else:
@@ -117,7 +117,7 @@ def process(session: Session, data: bytes, file_name: str, source: str) -> Inbox
     session.commit()  # the row exists before the expensive part, so a crash is visible as "processing"
 
     try:
-        result = verify_upload(session, load_image(data), actor=f"inbox:{source}")
+        result = verify_upload(session, load_image(data), actor=actor or f"inbox:{source}", ip=ip)
         severity, reasons = triage(result)
         status = result["status"]
         state = "done"
@@ -204,14 +204,14 @@ def purge_previews(session: Session, days: float) -> int:
     return purged
 
 
-def _volume(session: Session) -> dict:
+def _volume(session: Session, scope) -> dict:
     """How many checks actually finished (not still "processing"), today / this week / ever —
     a raw activity count for the doctor's summary tiles, independent of the danger/warning/ok mix."""
     now = utcnow()
     done = InboxItem.state != "processing"
 
     def count(since: datetime | None = None) -> int:
-        q = select(func.count()).select_from(InboxItem).where(done)
+        q = select(func.count()).select_from(InboxItem).where(done, scope)
         if since is not None:
             q = q.where(InboxItem.received_at >= since)
         return session.scalar(q) or 0
@@ -220,10 +220,12 @@ def _volume(session: Session) -> dict:
 
 
 def listing(session: Session, limit: int = 200, severity: str | None = None, reviewed: bool | None = None,
-            since: datetime | None = None, until: datetime | None = None, offset: int = 0) -> dict:
+            since: datetime | None = None, until: datetime | None = None, offset: int = 0, *,
+            hospital: str | None = None) -> dict:
     """Unreviewed first, then most urgent, then newest. Optional filters for the doctor's filters."""
     rank = case(_SQL_RANK, value=InboxItem.severity, else_=3)
-    q = select(InboxItem)
+    scope = InboxItem.hospital == hospital if hospital is not None else True
+    q = select(InboxItem).where(scope)
     counted = q
     for cond in (
         InboxItem.severity == severity if severity is not None else None,
@@ -237,12 +239,12 @@ def listing(session: Session, limit: int = 200, severity: str | None = None, rev
     # counts are over unreviewed items only: that is the doctor's actual work queue.
     counts = dict(session.execute(
         select(InboxItem.severity, func.count())
-        .where(InboxItem.reviewed.is_(False), InboxItem.severity != PENDING)
+        .where(scope, InboxItem.reviewed.is_(False), InboxItem.severity != PENDING)
         .group_by(InboxItem.severity)
     ).all())
     return {
         "counts": {s: counts.get(s, 0) for s in SEVERITY_RANK}
         | {"total": session.scalar(select(func.count()).select_from(counted.subquery()))},
-        "volume": _volume(session),
+        "volume": _volume(session, scope),
         "items": [summary(r) for r in rows],
     }

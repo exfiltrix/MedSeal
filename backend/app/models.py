@@ -149,6 +149,8 @@ class InboxItem(Base):
 
     __tablename__ = "inbox_items"
 
+    hospital: Mapped[str | None] = mapped_column(String(300), index=True)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     file_name: Mapped[str] = mapped_column(String(300))
     source: Mapped[str] = mapped_column(String(16))  # upload | folder

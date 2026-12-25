@@ -37,7 +37,7 @@ def _signed_in(client, username, role, **extra):
 
 
 def test_first_sign_in_must_change_the_password(client):
-    _create(client, "dilnoza", "doctor")
+    _create(client, "dilnoza", "doctor", hospital="Namangan viloyat shifoxonasi")
     r = _login(client, "dilnoza")
     assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True
     h = {"Authorization": f"Bearer {r.json()['token']}"}
@@ -84,7 +84,7 @@ def test_account_locks_after_repeated_failures(client, monkeypatch):
 
 
 def test_roles_are_enforced(client, device):
-    doctor = _signed_in(client, "doc1", "doctor")
+    doctor = _signed_in(client, "doc1", "doctor", hospital="Namangan viloyat shifoxonasi")
     auditor = _signed_in(client, "aud1", "auditor")
     assert client.get("/api/inbox", headers=doctor).status_code == 200
     assert client.post("/api/devices", json={"name": "X"}, headers=doctor).status_code == 403
@@ -157,7 +157,7 @@ def test_password_change_revokes_other_sessions(client):
 
 
 def test_actions_are_audited_by_name(client):
-    h = _signed_in(client, "doc6", "doctor")
+    h = _signed_in(client, "doc6", "doctor", hospital="Namangan viloyat shifoxonasi")
     client.post("/api/automation/run", headers=h)
     actors = {r["actor"] for r in client.get("/api/audit?limit=100", headers=admin_headers()).json()}
     assert {"user:doc6"} <= actors

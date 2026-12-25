@@ -346,3 +346,11 @@ is now `false` if either the hash chain or an anchor fails.
 
 **Removed**: nothing was removed from the public surface except `detective.heatmap_png`
 (above) — every other change is additive.
+
+### Inbox access
+Every inbox operation, including both PDFs, counts, volumes and reviews, requires an administrator
+or a doctor assigned to a hospital. The session fixes the hospital. An unassigned doctor gets 403,
+an inaccessible item gets 404. Administrators see all rows including unassigned historical rows.
+An administrator upload uses the administrator's own hospital, or remains unassigned.
+Development-only MEDSEAL_DOCTOR_TOKEN is scoped to MEDSEAL_GATEWAY_HOSPITAL.
+Automation requires a matching configured gateway or administrator access.

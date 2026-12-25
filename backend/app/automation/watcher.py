@@ -144,7 +144,8 @@ def verify_incoming() -> int:
     for path in _ready_files(incoming_dir()):
         try:
             with db.SessionLocal() as session:
-                item = inbox.process(session, path.read_bytes(), path.name, source="folder")
+                item = inbox.process(session, path.read_bytes(), path.name, source="folder",
+                                     hospital=settings.gateway_hospital)
             if _move_quietly(path, "processed"):
                 _state["verified"] += 1
                 done += 1

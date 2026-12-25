@@ -10,11 +10,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app import audit
-from app.auth import require_doctor
+from app.auth import InboxAccess, require_doctor
 from app.automation import inbox, pdf, watcher
 from app.config import settings
 from app.db import get_session
@@ -39,7 +40,8 @@ def _parse_date(value: str | None, *, end: bool) -> datetime | None:
 
 @router.post("/inbox")
 async def add_to_inbox(request: Request, files: list[UploadFile] = File(...),
-                        session: Session = Depends(get_session)):
+                        session: Session = Depends(get_session),
+               access: InboxAccess = Depends(require_doctor)):
     """Batch upload: every file is verified at once; returns the new items, most urgent first.
 
     Verification runs in the threadpool — decoding, tile hashing and (optionally) the AI are far
@@ -57,33 +59,44 @@ async def add_to_inbox(request: Request, files: list[UploadFile] = File(...),
         if total > MAX_BATCH_BYTES:
             raise HTTPException(413, f"Total upload is larger than {MAX_BATCH_BYTES // (1024 * 1024)} MB")
         # run_in_threadpool, like POST /verify and POST /seal already do.
-        items.append(await run_in_threadpool(inbox.process, session, data, f.filename or "image", "upload"))
+        items.append(await run_in_threadpool(inbox.process, session, data, f.filename or "image", "upload",
+                                             hospital=access.upload_hospital, actor=access.actor, ip=audit.client_ip(request)))
     items.sort(key=lambda i: (inbox.SEVERITY_RANK[i.severity], -i.id))
     return [inbox.summary(i) for i in items]
 
 
 @router.get("/inbox")
 def list_inbox(limit: int = 200, offset: int = 0, severity: str | None = None, reviewed: bool | None = None,
-               since: str | None = None, until: str | None = None, session: Session = Depends(get_session)):
+               since: str | None = None, until: str | None = None, session: Session = Depends(get_session),
+               access: InboxAccess = Depends(require_doctor)):
     return inbox.listing(
         session, min(max(limit, 1), 500), severity, reviewed,
         since=_parse_date(since, end=False), until=_parse_date(until, end=True), offset=max(offset, 0),
+        hospital=access.hospital,
     )
 
 
-@router.get("/inbox/{item_id}")
-def inbox_item(item_id: int, session: Session = Depends(get_session)):
-    item = session.get(InboxItem, item_id)
+def _visible(session: Session, item_id: int, access: InboxAccess) -> InboxItem:
+    q = select(InboxItem).where(InboxItem.id == item_id)
+    if access.hospital is not None:
+        q = q.where(InboxItem.hospital == access.hospital)
+    item = session.scalar(q)
     if item is None:
         raise HTTPException(404, "Inbox item not found")
+    return item
+
+
+@router.get("/inbox/{item_id}")
+def inbox_item(item_id: int, session: Session = Depends(get_session),
+               access: InboxAccess = Depends(require_doctor)):
+    item = _visible(session, item_id, access)
     return inbox.detail(item)
 
 
 @router.get("/inbox/{item_id}/pdf")
-def inbox_item_pdf(item_id: int, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session)):
-    item = session.get(InboxItem, item_id)
-    if item is None:
-        raise HTTPException(404, "Inbox item not found")
+def inbox_item_pdf(item_id: int, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session),
+               access: InboxAccess = Depends(require_doctor)):
+    item = _visible(session, item_id, access)
     body = pdf.render([inbox.detail(item)], lang)
     return Response(body, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="medseal-check-{item_id}-{lang}.pdf"'})
@@ -94,12 +107,11 @@ class BatchPdfIn(BaseModel):
 
 
 @router.post("/inbox/batch-pdf")
-def inbox_batch_pdf(body: BatchPdfIn, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session)):
+def inbox_batch_pdf(body: BatchPdfIn, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session),
+               access: InboxAccess = Depends(require_doctor)):
     items = []
     for item_id in body.ids:
-        item = session.get(InboxItem, item_id)
-        if item is None:
-            raise HTTPException(404, f"Inbox item {item_id} not found")
+        item = _visible(session, item_id, access)
         items.append(inbox.detail(item))
     body_bytes = pdf.render(items, lang)
     return Response(body_bytes, media_type="application/pdf",
@@ -108,31 +120,36 @@ def inbox_batch_pdf(body: BatchPdfIn, lang: Literal["uz", "ru", "en"] = "uz", se
 
 @router.post("/inbox/{item_id}/review")
 def review(request: Request, item_id: int, session: Session = Depends(get_session),
-           role: str = Depends(require_doctor)):
+           access: InboxAccess = Depends(require_doctor)):
     """Mark as looked at. Idempotent, and audited: clearing a red flag is a clinical action."""
-    item = session.get(InboxItem, item_id)
-    if item is None:
-        raise HTTPException(404, "Inbox item not found")
+    item = _visible(session, item_id, access)
     was = item.reviewed
     item.reviewed = True
-    audit.log(session, "inbox_review", role, target=f"inbox:{item_id}",
+    audit.log(session, "inbox_review", access.actor, target=f"inbox:{item_id}",
               result="already_reviewed" if was else "reviewed", ip=audit.client_ip(request))
     session.commit()
     return inbox.summary(item)
 
 
+def _check_gateway(access: InboxAccess) -> None:
+    if access.hospital is not None and access.hospital != settings.gateway_hospital:
+        raise HTTPException(403, "No gateway for this hospital")
+
+
 @router.get("/automation")
-def automation_status():
+def automation_status(access: InboxAccess = Depends(require_doctor)):
+    _check_gateway(access)
     return watcher.status() | {"warmup": settings.warmup and settings.ai_enabled}
 
 
 @router.post("/automation/run")
 def automation_run_now(request: Request, session: Session = Depends(get_session),
-                       role: str = Depends(require_doctor)):
+                       access: InboxAccess = Depends(require_doctor)):
     """Process the watched folders right now instead of waiting for the next poll."""
+    _check_gateway(access)
     t0 = time.perf_counter()
     sealed, verified = watcher.run_once()
-    audit.log(session, "automation_run", role, result=f"sealed:{sealed},verified:{verified}",
+    audit.log(session, "automation_run", access.actor, result=f"sealed:{sealed},verified:{verified}",
               ip=audit.client_ip(request))
     session.commit()
     return {"sealed": sealed, "verified": verified, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2)}
