@@ -19,7 +19,7 @@ WEIGHTS = Path.home() / ".torchxrayvision" / "models_data"
 
 def builtin_model_id(client):
     models = client.get("/api/models").json()
-    assert len(models) == 1 and models[0]["version"] == "densenet121-res224-all"
+    assert models[0]["version"] == "densenet121-res224-all"
     return models[0]["id"]
 
 

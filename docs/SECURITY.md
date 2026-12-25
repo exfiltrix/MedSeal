@@ -76,7 +76,7 @@ Every seal, verification, key change and anchor is logged (who, when, result) in
   CRY-03 check off (`ok: true`). Every v2 row is now required to have its anchor line.
 - T1 (review round 1): PNG display chunks (`gAMA`, `cHRM`, `sRGB`, `tRNS`, `iCCP`) are bound into the
   signed metadata (`meta_version` 3); before, adding one re-rendered the image while `/verify` said
-  `authentic`.
+  `authentic`. Exception: `gAMA` 1/2.2, the default display gamma, is treated as absent.
 - Audit log: table `audit_log`, `GET /api/audit` (admin or auditor). Rows are hash-chained like the ledger
   (`prev_hash`/`entry_hash`, linked right after each commit under a lock); `GET /api/audit/check`
   reports edited rows and rows whose predecessor was deleted. Not yet anchored externally: an insider

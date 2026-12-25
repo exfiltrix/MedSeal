@@ -10,3 +10,4 @@ opencv-python-headless==5.0.0.93
 pyarrow==25.0.1
 filelock==4.7.0
 setuptools==84.2.1
+h5py==3.16.0

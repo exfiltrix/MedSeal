@@ -96,6 +96,7 @@ UID and seal timestamp. Other callers receive null device and seal ID, the submi
 - `detective.probability` = chance the image was edited (0..1). The public verification response intentionally does not include Grad-CAM/heatmap output; it remains available to training evaluation code only. `experimental` is currently always `true`: the detector has not been validated on real, non-synthetic forgeries. ~50 ms; the first call after startup ~1 s.
 - `shield` runs on every status, including `authentic`: the seal proves where the image came from, the shield checks whether its pixels carry an adversarial attack (an attacked image can be sealed too).
 - `shield.score` is a normalised distance. `attack_suspected = score > 2.928`. The v2 false alarm rates on separate 300 px and 1024 px samples are 0.32% and 14.4% respectively. See [measurements](ARCHITECTURE.md). AI features are intended only for chest X-rays.
+- `study` (form field, default `chest_xray`; also returned) — `chest_xray` | `breast_ultrasound` | `endoscopy` | `eeg`: picks the AI model only, the seal verdict never depends on it. Unknown value → 422. For the last three the detective is `null` (it knows X-rays only), `shield` is calibrated per model, and `analysis.quality` = `{n_test, split, findings: {name: {auc, sensitivity, specificity, …}}}` carries the measured held-out numbers. A DICOM is read only if its Modality fits (`US`, `ES`); EEG is a PNG rendered from an 8 s, 18-channel signal (`research.render_eeg`). Extra specialties: `gastroenterology`, `neurology`. Echocardiography and CT are not implemented.
 - `analysis` — AI reading of the X-ray (18 torchxrayvision pathologies) and a referral hint (`app/ai/analysis.py`). **Only for a trusted image**: status `authentic` and the shield saw no attack; otherwise `{"status": "blocked", "reason": "tampered" | "forged" | "unsigned" | "attack_suspected" | "shield_unavailable"}` — a forged or attacked image must never turn into a diagnosis. `null` when the AI is off or not applicable (same as `shield`).
   - This field remains for API compatibility. At a threshold of 0.6 the experiment flagged 17% of NIH images labelled No Finding. The main UI omits findings and referrals.
 
@@ -199,13 +200,13 @@ non-`authentic` outcomes for this organisation's own sealed images (tampered / f
 `GET /check/{token}/qr.png?url=<the check page URL>` → QR PNG (url must be http(s) and contain the token).
 
 ## Models
-`GET /models` → `[{id, name, version, source, intended_use}]` — the built-in torchxrayvision DenseNet is created on startup; it is the only model that can be crash-tested.
+`GET /models` → `[{id, name, version, source, intended_use}]` — created on startup: the torchxrayvision DenseNet (first) and the research models of `app/ai/studies.py` (breast ultrasound, endoscopy, EEG). Each of them can be crash-tested.
 
 ## Crash test
 `POST /crash-test` — admin session — `{model_id, n_images: 50, eps: [0.5,1,2,4], method: "fgsm" | "pgd"}` → `202 {job_id}`
 - **P1-04:** admin-only (`401` without the admin session) — the frontend calls its own `POST /api/crash-test` route handler
   (the signed-in admin's session forwarded), never the backend directly. Reading endpoints below stay public.
-- Defaults as shown; `n_images` 1–200, each eps in (0, 16] pixel units. Errors: 404 unknown model, 400 not the built-in model, 422 bad input, 503 AI modules not installed.
+- Defaults as shown; `n_images` 1–200, each eps in (0, 16] pixel units. Errors: 404 unknown model, 400 not a built-in model, 422 bad input, 503 AI modules not installed or this research model not trained here (`scripts/train_research.py`).
 - One job runs at a time, across every process (`409` while one is queued or running); 50 images with PGD take
   ~80 s on a laptop CPU. Poll `GET /crash-test/{job_id}` every ~1 s: `status` is `queued | running | done | error`.
   The job lives in the `crash_tests` row (app/jobs.py), so any API worker answers; a job whose worker stops
@@ -233,7 +234,8 @@ when done:
 - `eps` always contains `1` (added if missing): the score is `round(10 × (1 − max(flip_rate["1"], flip_rate_reverse["1"])), 1)` — the worse of the two directions (review round 1; `score_basis: "healthy_to_sick"` when no sick images were available and only `flip_rate` counts).
 - `flip_rate_reverse` / `n_images_reverse` / `data_reverse`: the same attack on images the model reads as sick (`nih/findings`), pushing them to healthy — hiding a finding. `null` / `0` when none were available.
 - `flip_rate` / `psnr` keys are eps formatted without trailing zeros (`"0.5"`, `"1"`, `"2"`). PSNR in dB: > 40 means the noise is invisible to the eye.
-- Images are adult chest X-rays (NIH) the model reads as healthy; `data` lists the folders they came from (`nih/normal`, or `samples` when the dataset is not downloaded); a "flip" = the attack pushed the Pneumonia score above 0.5.
+- X-ray model: images are adult chest X-rays (NIH) the model reads as healthy; `data` lists the folders they came from (`nih/normal`, or `samples` when the dataset is not downloaded); a "flip" = the attack pushed the Pneumonia score above 0.5.
+- Research models: images are that model's held-out test set (`research/<study>/test`) and `pathology` is its first finding (`Breast malignancy`, `Polyp`, `Seizure activity`). Same protocol and score.
 - `n_requested` vs `n_images`: fewer images than requested may have been available/healthy — always show both, never just the smaller number silently.
 - **P1-04** `protocol_compliant` = `method == "pgd" and n_images >= 50 and 1 in eps and n_images_reverse >= 20` (protocol v2: both directions) — the exact rule `POST /passport` enforces (see below). A job below this bar can still be inspected but cannot become a passport.
 - A job interrupted by a server restart returns `status: "error"`.
@@ -315,7 +317,7 @@ inline above, in context. Collected here as one changelog per HYG-04.
 - `patient_check`: `"matched" | "mismatch" | "not_available"`, new field (CRY-01).
 - `ai_note`: `"not_applicable"`, new field, `detective`/`shield` both `null` alongside it (IMG-05).
 - `phi_warning`: `"burned_in_annotation"`, new field on `POST /seal` and `POST /verify` (IMG-03).
-- `changed_meta`: list of changed metadata tag names alongside `reason: "metadata_changed"` (P0-5/IMG-04, tag set widened to `META_TAGS_V2` including DICOM overlay planes; v3 adds the PNG display chunks `gamma`, `chromaticity`, `srgb`, `transparency`, `icc_profile`).
+- `changed_meta`: list of changed metadata tag names alongside `reason: "metadata_changed"` (P0-5/IMG-04, tag set widened to `META_TAGS_V2` including DICOM overlay planes; v3 adds the PNG display chunks `gamma`, `chromaticity`, `srgb`, `transparency`, `icc_profile`; the default gamma 0.45455 counts as no gamma).
 - `detective.heatmap_png` removed from this public response (P1-05); `detective.experimental` is now always `true`.
 
 **`GET /ledger/check`**: response gained `anchors_checked`, `anchor_mismatch` (CRY-03); `ok`

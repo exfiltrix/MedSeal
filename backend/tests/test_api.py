@@ -751,11 +751,78 @@ def test_icc_profile_swapped_after_sealing_is_tampering(client, device):
     assert "icc_profile" in result["changed_meta"]
 
 
-def test_png_with_display_chunks_still_verifies_as_sealed(client, device):
-    """Chunks present at upload are normalised by the sealed copy, which then verifies cleanly."""
-    original = _with_chunk(xray_png(seed=63), b"gAMA", struct.pack(">I", 45455))
+GAMA = (b"gAMA", struct.pack(">I", 60000))
+NEUTRAL_GAMA = (b"gAMA", struct.pack(">I", 45455))  # 1/2.2, what PNG exporters write by default
+CHRM = (b"cHRM", struct.pack(">8I", 31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000))
+SRGB = (b"sRGB", b"\x01")
+
+
+@pytest.mark.parametrize("chunks", [[GAMA], [CHRM], [SRGB], [SRGB, GAMA, CHRM]])
+@pytest.mark.parametrize("with_icc", [False, True])
+def test_png_display_chunks_survive_sealing(client, device, chunks, with_icc):
+    """The sealed copy renders like the upload, and the untouched original is not called tampered."""
+    from PIL import ImageCms
+
+    original = xray_png(seed=63)
+    if with_icc:
+        buf = io.BytesIO()
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        Image.open(io.BytesIO(original)).save(buf, "PNG", icc_profile=profile)
+        original = buf.getvalue()
+    for chunk in chunks:
+        original = _with_chunk(original, *chunk)
     _, sealed = seal(client, device, original)
+
+    before, after = Image.open(io.BytesIO(original)).info, Image.open(io.BytesIO(sealed)).info
+    for key in ("gamma", "chromaticity", "srgb", "icc_profile"):
+        assert after.get(key) == before.get(key)
+
     assert verify(client, sealed)["status"] == "authentic"
+    result = verify(client, original)
+    assert (result["status"], result["matched_by"]) == ("authentic", "content")
+    assert result["warning"] == "seal_id_missing"
+
+
+def test_neutral_gamma_is_the_same_as_no_gamma(client, device):
+    """1/2.2 is added and dropped silently by PNG tools: neither direction is tampering."""
+    with_gamma = _with_chunk(xray_png(seed=66), *NEUTRAL_GAMA)
+    _, sealed = seal(client, device, with_gamma)
+    assert verify(client, sealed)["status"] == "authentic"
+    for copy in (with_gamma, xray_png(seed=66)):  # the original, and a re-save that lost every chunk
+        result = verify(client, copy)
+        assert (result["status"], result["warning"]) == ("authentic", "seal_id_missing")
+
+    # A seal whose signed metadata has no gamma (issued before the sealed copy kept the chunk)
+    _, sealed = seal(client, device, xray_png(seed=67))
+    assert verify(client, _with_chunk(sealed, *NEUTRAL_GAMA))["status"] == "authentic"
+
+
+def test_neutral_gamma_does_not_hide_an_edited_meta_json(client, device):
+    """The tolerant comparison must not trust stored metadata that the signature does not cover."""
+    from app.models import Seal
+
+    _, sealed = seal(client, device, _with_chunk(xray_png(seed=68), *GAMA))
+    with db.SessionLocal() as s:
+        row = s.query(Seal).one()
+        row.meta_json = '{"mode":"L"}'
+        s.commit()
+    assert verify(client, xray_png(seed=68))["status"] != "authentic"
+
+
+def test_gamma_edited_or_removed_after_sealing_is_tampering(client, device):
+    """A gamma that was there at sealing is signed: changing or dropping it is caught (T1)."""
+    plain = xray_png(seed=65)
+    original = _with_chunk(plain, *GAMA)
+    _, sealed = seal(client, device, original)
+    chunk = _with_chunk(plain, *GAMA)[33:33 + 16]
+    assert sealed.count(chunk) == 1
+    dark = _with_chunk(sealed.replace(chunk, b""), b"gAMA", struct.pack(">I", 10000))
+    for edited in (dark, sealed.replace(chunk, b"")):
+        result = verify(client, edited)
+        assert (result["status"], result["reason"]) == ("tampered", "metadata_changed")
+        assert result["changed_meta"] == ["gamma"]
+    # The same edit on a copy without the seal ID
+    assert verify(client, _with_chunk(plain, b"gAMA", struct.pack(">I", 10000)))["status"] == "tampered"
 
 
 def test_png_text_chunks_are_removed_on_sealing(client, device):

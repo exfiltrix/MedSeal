@@ -57,6 +57,24 @@ Since `sig_version` 3 the signature also covers `patient_refs`: HMACs of the nam
 Input: grayscale, resized to 224×224, normalised with `xrv.datasets.normalize(img, 255)` (range ≈ [-1024, 1024]), shape `[1, 1, 224, 224]`.
 Output: one score per pathology in `model.pathologies` (use "Pneumonia" for the demo).
 
+### Other study types (`ai/studies.py`, `ai/research.py`)
+Small ResNet18 classifiers trained by `scripts/train_research.py`; the study type is picked by the user and never affects the seal.
+Held-out test results (full numbers with intervals: `app/ai/research_metrics/*.json`):
+
+| Study | Finding | AUC | Sensitivity | Specificity | Shield, eps 1: PGD / FGSM | Data (commercial use allowed) |
+|---|---|---|---|---|---|---|
+| Breast ultrasound | Breast malignancy | 0.95 | 90% | 89% | 100% / 41% | BreastMNIST, CC BY 4.0 |
+| Endoscopy | Polyp | 1.00 | 100% | 92% | 100% / 58% | HyperKvasir, CC BY 4.0 |
+| Endoscopy | Esophagitis | 0.96 | 94% | 91% | 100% / 58% | HyperKvasir, CC BY 4.0 |
+| Endoscopy | Ulcerative colitis | 1.00 | 100% | 90% | 100% / 58% | HyperKvasir, CC BY 4.0 |
+| EEG | Seizure activity | 0.81 | 62% | 89% | 100% / 90% | CHB-MIT windows, CC BY 4.0 |
+
+Limits, to be said aloud:
+- Research models, no clinical validation. Ultrasound and endoscopy sets publish no patient IDs, so the split is by image and the numbers may be optimistic; EEG is split by patient, and its lower numbers are the realistic kind.
+- EEG is read as a picture that MedSeal draws from an 8 s, 18-channel signal, not from a screenshot of another program or an EDF file.
+- Their shield catches PGD but misses many FGSM attacks (healthy → sick direction above; the passport shows the worse direction). The adaptive attack was not run on them.
+- Echocardiography and CT are **not** implemented: the open sets we checked do not allow commercial use or state no licence.
+
 ### Crash test (`ai/attacks.py`)
 - FGSM targeted: `x_adv = x + eps * sign(∇x score["Pneumonia"])`, clamp to valid range.
 - PGD: 10 steps of FGSM with step `eps/4`, projected to the eps-ball.
@@ -99,8 +117,12 @@ The passport uses the worse direction and reports uncertainty. `compatible` uses
 - **v3 (current, review round 1):** DICOM as v2; PNG additionally binds the chunks that change how a
   viewer renders the same pixels — `gAMA`, `cHRM`, `sRGB`, `tRNS` (values) and `iCCP` (sha256 of the
   profile). Before v3 a `gAMA`/ICC chunk added after sealing re-rendered the image while `/verify`
-  still said `authentic`. The fields are read from the sealed copy itself (re-saving drops
-  `gAMA`/`cHRM`/`sRGB` and keeps ICC), so the copy handed back always verifies cleanly.
+  still said `authentic`. The fields are read from the sealed copy itself, which keeps all of
+  these chunks (`imaging.with_display_chunks` writes back the ones Pillow drops), so it renders like the
+  upload and both the copy and the untouched original verify as `authentic`. `gAMA` 1/2.2
+  (0.45455) is compared as "no gamma" (`comparable_meta`): PNG tools add and drop it silently. PNGs
+  sealed before this fix lost any other `gAMA`/`cHRM`/`sRGB`: their copy verifies, but the original
+  still reads `tampered`.
 - PNG de-identification: the sealed copy keeps only the `medseal_uid` text chunk; every other
   `tEXt`/`iTXt`/`zTXt` chunk and EXIF is dropped (T12 — PNG exports carry patient names there).
 - De-identification (`strip_patient_tags`) removes every element with VR `PN` recursively

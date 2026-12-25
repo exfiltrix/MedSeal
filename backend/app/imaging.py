@@ -27,6 +27,9 @@ PNG_UID_KEY = "medseal_uid"
 META_VERSION = 3
 # Pillow's names for the display-affecting PNG chunks bound by META_VERSION 3.
 PNG_DISPLAY_KEYS = ("gamma", "chromaticity", "srgb", "transparency", "icc_profile")
+# gAMA 1/2.2 is the ordinary display gamma. Exporters add it and re-saves drop it silently, so for
+# comparison it equals "no gamma chunk". Any other gamma changes the picture and is compared as is.
+PNG_NEUTRAL_GAMMA = 0.45455
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 # Display-affecting DICOM tags included in the v1 metadata hash. This tuple is frozen
@@ -229,6 +232,11 @@ def meta_fields(image: "LoadedImage", version: int = 1) -> dict:
     return out
 
 
+def comparable_meta(fields: dict) -> dict:
+    """Signed metadata without the neutral PNG gamma (DICOM fields never have a "gamma" key)."""
+    return {k: v for k, v in fields.items() if not (k == "gamma" and v == PNG_NEUTRAL_GAMMA)}
+
+
 def patient_reference(patient_id: str | None) -> str:
     """Return a stable HMAC reference, never the PatientID itself."""
     if not patient_id or not settings.patient_salt:
@@ -324,10 +332,27 @@ def assign_uid(image: LoadedImage) -> str:
     return image.uid
 
 
+def with_display_chunks(png: bytes, info: dict) -> bytes:
+    """Write back the colour chunks Pillow reads into `info` but never saves (gAMA/cHRM/sRGB).
+
+    They go right after IHDR, rebuilt from the parsed numbers, so no foreign bytes are copied (T12).
+    """
+    out = io.BytesIO()
+    if "gamma" in info:
+        PngImagePlugin.putchunk(out, b"gAMA", struct.pack(">I", round(info["gamma"] * 100000)))
+    chromaticity = info.get("chromaticity", ())
+    if len(chromaticity) == 8:
+        PngImagePlugin.putchunk(out, b"cHRM", struct.pack(">8I", *(round(v * 100000) for v in chromaticity)))
+    if "srgb" in info:
+        PngImagePlugin.putchunk(out, b"sRGB", bytes([info["srgb"]]))
+    ihdr_end = 33  # 8 signature + 25 IHDR
+    return png[:ihdr_end] + out.getvalue() + png[ihdr_end:]
+
+
 def sealed_file_bytes(image: LoadedImage) -> tuple[bytes, str]:
     """File to hand back after sealing: DICOM without patient tags, or PNG with only a medseal_uid
-    text chunk. Re-saving drops gAMA/cHRM/sRGB (Pillow does not write them) and keeps an ICC profile,
-    so the signed metadata must be read from these bytes, not from the upload."""
+    text chunk. The PNG keeps every display chunk (PNG_DISPLAY_KEYS), so it renders like the upload
+    and the untouched original matches the signed metadata too."""
     buf = io.BytesIO()
     if image.kind == "dicom":
         image.dataset.save_as(buf, enforce_file_format=True)
@@ -337,4 +362,4 @@ def sealed_file_bytes(image: LoadedImage) -> tuple[bytes, str]:
     info = PngImagePlugin.PngInfo()
     info.add_text(PNG_UID_KEY, image.uid)
     image.pil.save(buf, "PNG", pnginfo=info, exif=b"")
-    return buf.getvalue(), "png"
+    return with_display_chunks(buf.getvalue(), image.pil.info), "png"

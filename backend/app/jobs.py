@@ -107,8 +107,13 @@ def run_one() -> bool:
             s.commit()
 
     try:
-        crash_test = importlib.import_module("app.ai.crash_test")  # via sys.modules: torch-free fakes in tests
-        result = crash_test.run(params["n_images"], params["eps"], params["method"], progress=progress)
+        study = params.get("study", "chest_xray")
+        if study == "chest_xray":
+            crash_test = importlib.import_module("app.ai.crash_test")  # via sys.modules: torch-free fakes in tests
+            result = crash_test.run(params["n_images"], params["eps"], params["method"], progress=progress)
+        else:
+            research = importlib.import_module("app.ai.research")
+            result = research.run(study, params["n_images"], params["eps"], params["method"], progress=progress)
         with db.SessionLocal() as s:
             s.execute(update(CrashTest).where(CrashTest.id == job_id).values(
                 status="done", progress=1.0, n_images=result["n_images"], results_json=json.dumps(result),

@@ -111,7 +111,11 @@ export type Specialty =
   | "thoracic_surgery"
   | "traumatology"
   | "surgery"
+  | "gastroenterology"
+  | "neurology"
   | "general_practice";
+// Which AI model reads the image; the seal verdict never depends on it.
+export type Study = "chest_xray" | "breast_ultrasound" | "endoscopy" | "eeg";
 export type Risk = "high" | "medium" | "none";
 export type Analysis =
   | { status: "blocked"; reason: "tampered" | "forged" | "unsigned" | "attack_suspected" | "shield_unavailable" }
@@ -122,6 +126,12 @@ export type Analysis =
       threshold: number;
       findings: { pathology: string; probability: number }[];
       referrals: { specialty: Specialty; urgency: "urgent" | "soon" | "routine"; pathologies: string[] }[];
+      // Research models only (every study except chest_xray): measured on held-out test images.
+      quality?: {
+        n_test: number;
+        split: string;
+        findings: Record<string, { auc: number; sensitivity: number; specificity: number }>;
+      };
     };
 
 export type VerifyResponse = {
@@ -157,6 +167,7 @@ export type VerifyResponse = {
   // AI reading + referral, only for a trusted image (authentic + shield quiet). null when the AI
   // is off or not applicable. See API.md.
   analysis?: Analysis | null;
+  study?: Study;
   ai_note?: "not_applicable";
   note: string;
 };
@@ -200,6 +211,7 @@ export type CrashTestJob = {
   // Review round 1: sick -> healthy (hiding a finding). The score uses the worse direction.
   flip_rate_reverse?: Record<string, number> | null;
   n_images_reverse?: number;
+  pathology?: string; // the finding the attack flips
   psnr?: Record<string, number>;
   example?: {
     eps?: number;

@@ -41,8 +41,8 @@ URGENT = {"Pneumothorax", "Edema"}
 URGENCY_ORDER = {"urgent": 0, "soon": 1, "routine": 2}
 
 
-def _urgent(finding: dict) -> bool:
-    return finding["pathology"] in URGENT or finding["probability"] >= HIGH_RISK_THRESHOLD
+def _urgent(finding: dict, urgent=URGENT, high: float = HIGH_RISK_THRESHOLD) -> bool:
+    return finding["pathology"] in urgent or finding["probability"] >= high
 
 
 def blocked(reason: str) -> dict:
@@ -50,18 +50,20 @@ def blocked(reason: str) -> dict:
     return {"status": "blocked", "reason": reason}
 
 
-def read(scores: dict[str, float]) -> dict:
+def read(scores: dict[str, float], specialty=SPECIALTY, urgent=URGENT,
+         threshold: float = FINDING_THRESHOLD, high: float = HIGH_RISK_THRESHOLD) -> dict:
+    """Defaults: the chest X-ray model. Other study types pass their own rules (app/ai/studies.py)."""
     findings = sorted(
-        ({"pathology": p, "probability": round(s, 3)} for p, s in scores.items() if s >= FINDING_THRESHOLD),
+        ({"pathology": p, "probability": round(s, 3)} for p, s in scores.items() if s >= threshold),
         key=lambda f: -f["probability"],
     )
     by_specialty: dict[str, list[dict]] = {}
     for f in findings:
-        by_specialty.setdefault(SPECIALTY.get(f["pathology"], "general_practice"), []).append(f)
+        by_specialty.setdefault(specialty.get(f["pathology"], "general_practice"), []).append(f)
     referrals = [
         {
             "specialty": sp,
-            "urgency": "urgent" if any(_urgent(f) for f in fs) else "soon",
+            "urgency": "urgent" if any(_urgent(f, urgent, high) for f in fs) else "soon",
             "pathologies": [f["pathology"] for f in fs],
         }
         for sp, fs in by_specialty.items()
@@ -69,12 +71,12 @@ def read(scores: dict[str, float]) -> dict:
     referrals.sort(key=lambda r: URGENCY_ORDER[r["urgency"]])
     # Overall advice: high = see a doctor as soon as possible; medium = see a doctor and follow
     # their advice; none = no signs of risk. Texts live in the frontend dictionary.
-    risk = "high" if any(_urgent(f) for f in findings) else "medium" if findings else "none"
+    risk = "high" if any(_urgent(f, urgent, high) for f in findings) else "medium" if findings else "none"
     return {
         "status": "done",
         "risk": risk,
         "experimental": True,
-        "threshold": FINDING_THRESHOLD,
+        "threshold": threshold,
         "findings": findings,
         "referrals": referrals,
     }

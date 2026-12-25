@@ -40,9 +40,9 @@ const dictionary = {
       en: "Check for changes to a medical image",
     },
     heroSubtitle: {
-      uz: "DICOM yoki PNG faylini imzolang. MedSeal o‘zgargan joylarni ko‘rsatadi. AI faqat ko‘krak qafasi rentgenlari bilan ishlaydi.",
-      ru: "Подпишите DICOM или PNG. MedSeal покажет изменённые участки. ИИ работает только с рентгеном грудной клетки.",
-      en: "Sign a DICOM or PNG file. MedSeal highlights changed areas. AI features support chest X-rays only.",
+      uz: "DICOM yoki PNG faylini imzolang. MedSeal o‘zgargan joylarni ko‘rsatadi. AI rentgen, ko‘krak UTT, endoskopiya va EEG uchun tajriba tariqasida ishlaydi.",
+      ru: "Подпишите DICOM или PNG. MedSeal покажет изменённые участки. ИИ работает экспериментально: рентген, УЗИ груди, эндоскопия и ЭЭГ.",
+      en: "Sign a DICOM or PNG file. MedSeal highlights changed areas. AI features are experimental: chest X-ray, breast ultrasound, endoscopy and EEG.",
     },
     ctaPrimary: { uz: "Suratni muhrlash", ru: "Запечатать снимок", en: "Seal an image" },
     ctaSecondary: { uz: "Suratni tekshirish", ru: "Проверить снимок", en: "Verify an image" },
@@ -55,16 +55,16 @@ const dictionary = {
     },
     servicesTitle: { uz: "Bizning xizmatlar", ru: "Наши сервисы", en: "Our services" },
     servicesSubtitle: {
-      uz: "Suratni tekshiring va DenseNet chidamliligini sinang.",
-      ru: "Проверьте снимок и испытайте устойчивость DenseNet.",
-      en: "Verify an image and test the robustness of DenseNet.",
+      uz: "Suratni tekshiring va AI modeli chidamliligini sinang.",
+      ru: "Проверьте снимок и испытайте устойчивость ИИ-модели.",
+      en: "Verify an image and test the robustness of an AI model.",
     },
     open: { uz: "Ochish", ru: "Открыть", en: "Open" },
     howTitle: { uz: "Qanday ishlaydi", ru: "Как это работает", en: "How it works" },
     howSubtitle: {
-      uz: "Imzolash, tekshirish va DenseNet sinovi. Istalgan bosqichdan boshlang.",
-      ru: "Печать, проверка и испытание DenseNet. Начните с любого шага.",
-      en: "Seal, verify and test DenseNet. Start at any step.",
+      uz: "Imzolash, tekshirish va AI modeli sinovi. Istalgan bosqichdan boshlang.",
+      ru: "Печать, проверка и испытание ИИ-модели. Начните с любого шага.",
+      en: "Seal, verify and test an AI model. Start at any step.",
     },
     stepLabel: { uz: "Qadam", ru: "Шаг", en: "Step" },
     disclaimer: {
@@ -73,8 +73,8 @@ const dictionary = {
       en: "The seal checks image integrity. The detective and shield provide probabilistic warnings. A clinician makes the final decision.",
     },
     footerTagline: {
-      uz: "Raqamli muhr va ko‘krak qafasi rentgeni uchun AI.",
-      ru: "Цифровая печать и ИИ для рентгена грудной клетки.",
+      uz: "Tibbiy suratlar uchun raqamli muhr va tajribaviy AI.",
+      ru: "Цифровая печать и экспериментальный ИИ для медицинских снимков.",
       en: "Digital seals and AI for chest X-rays.",
     },
     footerGateway: {
@@ -106,17 +106,17 @@ const dictionary = {
       crash: {
         title: { uz: "Sinov hujumi", ru: "Краш-тест", en: "Crash test" },
         desc: {
-          uz: "DenseNet modelini sinang",
-          ru: "Испытайте встроенную DenseNet",
-          en: "Test the built-in DenseNet",
+          uz: "AI modelini sinang",
+          ru: "Испытайте ИИ-модель",
+          en: "Test an AI model",
         },
       },
       passport: {
         title: { uz: "Pasport", ru: "Паспорт", en: "Passport" },
         desc: {
-          uz: "DenseNet sinovi hisobotini oling",
-          ru: "Получите отчёт об испытании DenseNet",
-          en: "Get the DenseNet test report",
+          uz: "Model sinovi hisobotini oling",
+          ru: "Получите отчёт об испытании модели",
+          en: "Get the model test report",
         },
       },
     },
@@ -149,9 +149,9 @@ const dictionary = {
     crashTest: {
       title: { uz: "Sinov hujumi", ru: "Краш-тест", en: "Crash test" },
       desc: {
-        uz: "DenseNet uchun FGSM va PGD sinovlari. Chidamlilik 0–10 ball.",
-        ru: "Испытания DenseNet методами FGSM и PGD с оценкой устойчивости от 0 до 10.",
-        en: "FGSM and PGD tests with a 0–10 robustness score for DenseNet.",
+        uz: "AI modeli uchun FGSM va PGD sinovlari. Chidamlilik 0–10 ball.",
+        ru: "Испытания ИИ-модели методами FGSM и PGD с оценкой устойчивости от 0 до 10.",
+        en: "FGSM and PGD tests with a 0–10 robustness score for an AI model.",
       },
     },
     shield: {
@@ -165,9 +165,9 @@ const dictionary = {
     passport: {
       title: { uz: "Model pasporti", ru: "Паспорт модели", en: "Model passport" },
       desc: {
-        uz: "DenseNet sinovi bo‘yicha imzolangan PDF hisobot.",
-        ru: "Подписанный отчёт об испытаниях DenseNet с выгрузкой в PDF.",
-        en: "A signed DenseNet test report with PDF export.",
+        uz: "Model sinovi bo‘yicha imzolangan PDF hisobot.",
+        ru: "Подписанный отчёт об испытаниях модели с выгрузкой в PDF.",
+        en: "A signed model test report with PDF export.",
       },
     },
   },
@@ -294,9 +294,9 @@ const dictionary = {
   verify: {
     title: { uz: "Suratni tekshirish", ru: "Проверка снимка", en: "Verify an image" },
     subtitle: {
-      uz: "DICOM yoki PNG faylini tekshiring. AI faqat ko‘krak qafasi rentgeni uchun.",
-      ru: "Проверьте печать DICOM или PNG. ИИ предназначен только для рентгена грудной клетки.",
-      en: "Check a DICOM or PNG seal. AI features are for chest X-rays only.",
+      uz: "DICOM yoki PNG faylini tekshiring. AI tekshiruv turiga qarab ishlaydi.",
+      ru: "Проверьте печать DICOM или PNG. ИИ работает по выбранному виду исследования.",
+      en: "Check a DICOM or PNG seal. The AI follows the study type you choose.",
     },
     checking: { uz: "Tekshirilmoqda…", ru: "Проверяем…", en: "Checking…" },
     another: { uz: "Boshqa suratni tekshirish", ru: "Проверить другой снимок", en: "Verify another image" },
@@ -440,9 +440,9 @@ const dictionary = {
     },
     aiNote: {
       not_applicable: {
-        uz: "Bu koʻkrak qafasi rentgeni emas (masalan, KT). AI modullari (qalqon, detektiv, tahlil) faqat koʻkrak qafasi rentgeniga oʻrgatilgan, shuning uchun ishga tushirilmadi. Suratning haqiqiyligi muhr bilan tekshirildi.",
-        ru: "Это не рентген грудной клетки (например, КТ). ИИ-модули (щит, детектив, анализ) обучены только на рентгене грудной клетки, поэтому не запускались. Подлинность снимка проверена печатью.",
-        en: "This is not a chest X-ray (e.g. a CT scan). The AI modules (shield, detective, reading) are trained on chest X-rays only, so they were not run. The image's authenticity was checked by the seal.",
+        uz: "Surat tanlangan tekshiruv turiga mos emas (masalan, KT). Shuning uchun AI modullari ishga tushirilmadi. Suratning haqiqiyligi muhr bilan tekshirildi.",
+        ru: "Снимок не подходит к выбранному виду исследования (например, КТ). Поэтому ИИ-модули не запускались. Подлинность снимка проверена печатью.",
+        en: "The image does not fit the chosen study type (e.g. a CT scan), so the AI modules were not run. The image's authenticity was checked by the seal.",
       },
     },
     shieldTitle: { uz: "AI qalqon", ru: "AI-щит", en: "AI shield" },
@@ -455,7 +455,43 @@ const dictionary = {
     },
     shieldScore: { uz: "Ko'rsatkich", ru: "Показатель", en: "Score" },
     threshold: { uz: "chegara", ru: "порог", en: "threshold" },
+    study: {
+      label: { uz: "Tekshiruv turi", ru: "Вид исследования", en: "Study type" },
+      hint: {
+        uz: "Muhr har qanday suratda ishlaydi. Tur faqat AI modelini tanlaydi.",
+        ru: "Печать работает для любых снимков. Вид исследования выбирает только модель ИИ.",
+        en: "The seal works for any image. The study type only picks the AI model.",
+      },
+      eegHint: {
+        uz: "EEG: 18 kanalli, 8 soniyalik signaldan MedSeal chizgan PNG kerak. Boshqa dastur skrinshoti mos emas.",
+        ru: "ЭЭГ: нужен PNG, который MedSeal построил из 8-секундного сигнала (18 каналов). Скриншот другой программы не подойдёт.",
+        en: "EEG: needs the PNG MedSeal draws from an 8-second, 18-channel signal. A screenshot from other software will not work.",
+      },
+      options: {
+        chest_xray: { uz: "Rentgen", ru: "Рентген", en: "X-ray" },
+        breast_ultrasound: { uz: "Koʻkrak UTT", ru: "УЗИ груди", en: "Breast US" },
+        endoscopy: { uz: "Endoskopiya", ru: "Эндоскопия", en: "Endoscopy" },
+        eeg: { uz: "EEG", ru: "ЭЭГ", en: "EEG" },
+      },
+    },
     analysis: {
+      experimentalResearch: {
+        uz: "Tajribaviy: bu tashxis emas. Kichik tadqiqot modeli, klinik sinovdan oʻtmagan.",
+        ru: "Экспериментально: это не диагноз. Небольшая исследовательская модель без клинических испытаний.",
+        en: "Experimental: not a diagnosis. A small research model without clinical validation.",
+      },
+      qualityTitle: { uz: "Modelning oʻlchangan aniqligi", ru: "Измеренная точность модели", en: "Measured model accuracy" },
+      sensitivity: { uz: "sezgirlik", ru: "чувствительность", en: "sensitivity" },
+      specificity: { uz: "oʻziga xoslik", ru: "специфичность", en: "specificity" },
+      testImages: { uz: "test suratlari", ru: "тестовых снимков", en: "test images" },
+      noneResearch: {
+        title: { uz: "AI belgilarni topmadi", ru: "ИИ не нашёл признаков", en: "The AI found no signs" },
+        text: {
+          uz: "Bu kasallikni istisno qilmaydi: model baʼzi holatlarni oʻtkazib yuboradi. Shikoyat boʻlsa — shifokorga.",
+          ru: "Это не исключает болезнь: модель пропускает часть случаев. При жалобах — к врачу.",
+          en: "This does not rule out disease: the model misses some cases. See a doctor if you have symptoms.",
+        },
+      },
       title: { uz: "AI tahlili va yoʻnalish", ru: "ИИ-анализ и направление", en: "AI reading and referral" },
       findingsTitle: { uz: "Ehtimoliy topilmalar", ru: "Возможные находки", en: "Possible findings" },
       noFindings: { uz: "Aniq belgilar topilmadi", ru: "Выраженных признаков не найдено", en: "No clear signs found" },
@@ -538,9 +574,16 @@ const dictionary = {
         thoracic_surgery: { uz: "Torakal jarroh", ru: "Торакальный хирург", en: "Thoracic surgeon" },
         traumatology: { uz: "Travmatolog", ru: "Травматолог", en: "Traumatologist" },
         surgery: { uz: "Jarroh", ru: "Хирург", en: "Surgeon" },
+        gastroenterology: { uz: "Gastroenterolog", ru: "Гастроэнтеролог", en: "Gastroenterologist" },
+        neurology: { uz: "Nevrolog", ru: "Невролог", en: "Neurologist" },
         general_practice: { uz: "Terapevt (rejali koʻrik)", ru: "Терапевт (плановый осмотр)", en: "General practitioner (routine check)" },
       },
       pathology: {
+        "Breast malignancy": { uz: "Xavfli oʻsma belgisi", ru: "Признаки злокачественности", en: "Signs of malignancy" },
+        Polyp: { uz: "Polip", ru: "Полип", en: "Polyp" },
+        Esophagitis: { uz: "Ezofagit", ru: "Эзофагит", en: "Esophagitis" },
+        "Ulcerative colitis": { uz: "Yarali kolit", ru: "Язвенный колит", en: "Ulcerative colitis" },
+        "Seizure activity": { uz: "Tutqanoq faolligi", ru: "Судорожная активность", en: "Seizure activity" },
         Atelectasis: { uz: "Atelektaz", ru: "Ателектаз", en: "Atelectasis" },
         Consolidation: { uz: "Konsolidatsiya", ru: "Консолидация", en: "Consolidation" },
         Infiltration: { uz: "Infiltratsiya", ru: "Инфильтрация", en: "Infiltration" },
@@ -570,9 +613,9 @@ const dictionary = {
   crash: {
     title: { uz: "Sinov hujumi", ru: "Краш-тест", en: "Crash test" },
     subtitle: {
-      uz: "Faqat ichki DenseNet121 modelini ko‘krak qafasi rentgenlarida sinaymiz.",
-      ru: "Тестируем только встроенную DenseNet121 на рентгенограммах грудной клетки.",
-      en: "We test only the built-in DenseNet121 on chest X-rays.",
+      uz: "Ichki modellarni sinaymiz: rentgen, UTT, endoskopiya va EEG.",
+      ru: "Тестируем встроенные модели: рентген, УЗИ, эндоскопия и ЭЭГ.",
+      en: "We test the built-in models: X-ray, ultrasound, endoscopy and EEG.",
     },
     model: { uz: "Model", ru: "Модель", en: "Model" },
     images: { uz: "Sinov suratlari soni", ru: "Число тестовых снимков", en: "Number of test images" },
@@ -584,7 +627,7 @@ const dictionary = {
     beforeAfter: { uz: "Oldin / keyin", ru: "До / после", en: "Before / after" },
     before: { uz: "Asl surat", ru: "Исходный снимок", en: "Original image" },
     after: { uz: "Shovqindan keyin", ru: "После шума", en: "After noise" },
-    pneumonia: { uz: "Pnevmoniya ehtimoli", ru: "Вероятность пневмонии", en: "Pneumonia probability" },
+    probability: { uz: "Ehtimollik", ru: "Вероятность", en: "Probability" },
     invisible: {
       uz: "Shovqin ko'zga ko'rinmaydi, lekin AI tashxisi o'zgaradi.",
       ru: "Шум не виден глазу, но диагноз AI меняется.",
@@ -624,9 +667,9 @@ const dictionary = {
   passport: {
     title: { uz: "Model pasporti", ru: "Паспорт модели", en: "Model passport" },
     subtitle: {
-      uz: "Ichki DenseNet121 sinovi natijalari. Klinik qo‘llash uchun ruxsat bermaydi.",
-      ru: "Результаты испытания встроенной DenseNet121. Паспорт не даёт клинического допуска.",
-      en: "Test results for the built-in DenseNet121. This report does not grant clinical clearance.",
+      uz: "Ichki model sinovi natijalari. Klinik qo‘llash uchun ruxsat bermaydi.",
+      ru: "Результаты испытания встроенной модели. Паспорт не даёт клинического допуска.",
+      en: "Test results for the built-in model. This report does not grant clinical clearance.",
     },
     intendedUse: { uz: "Maqsad", ru: "Назначение", en: "Intended use" },
     robustness: { uz: "Mustahkamlik bahosi", ru: "Оценка устойчивости", en: "Robustness score" },

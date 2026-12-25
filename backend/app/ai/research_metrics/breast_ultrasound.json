@@ -1,0 +1,144 @@
+{
+  "model": "ResNet18 (ImageNet init), 224x224",
+  "trained_on": "BreastMNIST / BUSI (CC BY 4.0)",
+  "split": "official MedMNIST split by image (no patient IDs published)",
+  "n_train": 546,
+  "n_validation": 78,
+  "operating_points": {
+    "Breast malignancy": 0.5346
+  },
+  "test": {
+    "n": 156,
+    "findings": {
+      "Breast malignancy": {
+        "auc": 0.952,
+        "n_sick": 42,
+        "n_healthy": 114,
+        "sensitivity": 0.905,
+        "sensitivity_ci": [
+          0.774,
+          0.973
+        ],
+        "specificity": 0.886,
+        "specificity_ci": [
+          0.813,
+          0.938
+        ]
+      }
+    }
+  },
+  "shield": {
+    "method": "max over squeezers (median3, median2, bits5) of the L1 distance of this model's logits, each divided by its median on clean validation images",
+    "squeezers": [
+      "median3",
+      "median2",
+      "bits5"
+    ],
+    "scales": {
+      "median3": 0.7734,
+      "median2": 0.8666,
+      "bits5": 0.5505
+    },
+    "threshold": 6.449,
+    "percentile": 99,
+    "dataset": "BreastMNIST / BUSI (CC BY 4.0), held-out test images",
+    "n_calibration": 78,
+    "n_held_out": 156,
+    "false_positive_count": 1,
+    "false_positive_rate": 0.006,
+    "detection_rate": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 53,
+          "detected_count": 23,
+          "detected": 0.434
+        },
+        "1": {
+          "attacks_that_fooled_model": 54,
+          "detected_count": 22,
+          "detected": 0.407
+        },
+        "2": {
+          "attacks_that_fooled_model": 55,
+          "detected_count": 6,
+          "detected": 0.109
+        },
+        "4": {
+          "attacks_that_fooled_model": 49,
+          "detected_count": 2,
+          "detected": 0.041
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        }
+      }
+    },
+    "detection_rate_reverse": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 45,
+          "detected_count": 5,
+          "detected": 0.111
+        },
+        "1": {
+          "attacks_that_fooled_model": 48,
+          "detected_count": 4,
+          "detected": 0.083
+        },
+        "2": {
+          "attacks_that_fooled_model": 50,
+          "detected_count": 0,
+          "detected": 0.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 50,
+          "detected_count": 0,
+          "detected": 0.0
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 51,
+          "detected_count": 51,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 51,
+          "detected_count": 51,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 51,
+          "detected_count": 51,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 51,
+          "detected_count": 51,
+          "detected": 1.0
+        }
+      }
+    },
+    "adaptive_attack_tested": false
+  },
+  "created_at": "2026-12-25T10:57:35Z"
+}

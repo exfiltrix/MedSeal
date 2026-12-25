@@ -11,6 +11,7 @@ import json
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai import studies
 from app.ai.statistics import clopper_pearson
 from app.config import settings
 from app.models import AIModel, CrashTest, Device, Seal, Verification, iso_utc
@@ -90,11 +91,15 @@ def _worst(forward: dict, reverse: dict | None) -> dict:
     return reverse if reverse["detected"] < (forward.get("detected") or 0) else forward
 
 
-def shield_block() -> dict:
-    path = settings.shield_calibration
-    if not path.exists():
+def shield_block(model_version: str = "") -> dict:
+    """The shield as measured in front of THIS model: a calibration never carries over to another one."""
+    study = studies.BY_VERSION.get(model_version)
+    if study is not None:
+        c = (studies.metrics(study) or {}).get("shield")
+    else:
+        c = json.loads(settings.shield_calibration.read_text()) if settings.shield_calibration.exists() else None
+    if c is None:
         return {"available": False, "compatible": False}
-    c = json.loads(path.read_text())
     # Worst direction: a shield that only catches healthy -> sick attacks does not protect against
     # the more dangerous sick -> healthy one (review round 1; calibrations before it lack this block).
     pgd_entry = _worst(c["detection_rate"]["pgd"]["1"], (c.get("detection_rate_reverse") or {}).get("pgd", {}).get("1"))
@@ -178,7 +183,7 @@ def decide(
 def build(session: Session, m: AIModel, ct: CrashTest) -> dict:
     """Everything the passport shows, without id/organisation/created_at (added when it is issued)."""
     robustness = robustness_block(ct)
-    shield = shield_block()
+    shield = shield_block(m.version)
     clinical_validation = json.loads(ct.results_json).get("clinical_validation")
     verdict, conditions = decide(robustness["score"], shield["compatible"], clinical_validation,
                                  shield.get("bypassable", False))

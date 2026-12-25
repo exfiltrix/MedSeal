@@ -1,10 +1,12 @@
 # MedSeal
 
-**MedSeal signs uploaded images, highlights later changes and measures the robustness of the built-in DenseNet121 on chest X-rays.**
+**MedSeal signs uploaded images, highlights later changes and measures the robustness of the built-in AI models.**
 
 *Muhr va antivirus tibbiy tasvirlar uchun. · Печать и антивирус для медицинских снимков.*
 
 National AI Hackathon (Namangan, 2026) · track "Medicine" · official task №6 — ethics and safety standards for AI that reads X-ray and CT.
+
+Полное описание проекта на русском: [docs/PROJECT.md](docs/PROJECT.md) · что изменилось: [docs/CHANGES.md](docs/CHANGES.md)
 
 ## The problem
 
@@ -22,8 +24,8 @@ National AI Hackathon (Namangan, 2026) · track "Medicine" · official task №6
 | **Blockchain anchor** | A confirmed batch root lets a verifier detect later edits against a trusted chain | exact |
 | **AI detective** | For unsigned images: probability that the image was edited (ResNet18) | probability |
 | **AI shield** | Flags adversarial noise before the image reaches the diagnostic AI (feature squeezing) | warning |
-| **Crash test** | Tests the built-in DenseNet121 (FGSM / PGD) and scores its robustness 0–10 | measured |
-| **Model passport** | Report for that DenseNet only: robustness, protection status, verdict, PDF | rules |
+| **Crash test** | Tests a built-in model: chest X-ray, breast ultrasound, endoscopy or EEG (FGSM / PGD) and scores its robustness 0–10 | measured |
+| **Model passport** | Report for the tested model only: robustness, protection status, verdict, PDF | rules |
 | **Automation** | Scanner folder → sealed automatically; incoming folder → verified into the doctor's inbox (urgent first); QR code for the patient | — |
 
 The seal gives an exact answer; the detective and the shield give probabilities, and the UI always says so. Every AI verdict carries the note that the final decision is the doctor's. UI in Uzbek (default), Russian and English.
@@ -148,6 +150,11 @@ npm run dev                  # http://localhost:3000  (development)
 
 For the offline showcase and E2E checks use [the isolated demo](docs/DEMO.md). Personal sessions are required to seal and issue passports. `NEXT_PUBLIC_API_URL` selects the real API. The loopback demo can resolve it at 127.0.0.1:8000. Use an explicit HTTPS URL for remote installations.
 
+To show the product without signing in, start the backend with `MEDSEAL_ADMIN_TOKEN` set, put the same value into
+`MEDSEAL_DEMO_ADMIN_TOKEN` and the gateway's device token into `MEDSEAL_DEMO_DEVICE_TOKEN` (`.env.local`), then run
+`npm run demo`: every page opens as the administrator. It listens on this laptop only (127.0.0.1) and never works
+against a remote backend. `./demo.sh` keeps the real sign-in.
+
 ### First-time setup order
 
 1. `scripts.create_root_key` — creates the trust root once; refuses to overwrite an existing one.
@@ -174,6 +181,11 @@ cd backend
 `scripts.train_detective` both read `data/nih` and exit with `No images in data/nih` without it.
 `scripts.train_detective` takes roughly 20 minutes on a laptop CPU and writes
 `weights/detective.pt` (gitignored) plus `app/ai/detective_metrics.json` (committed).
+
+Ultrasound, endoscopy and EEG models: put the three public files named at the top of
+`backend/scripts/train_research.py` into `data/research`, then run
+`.venv/bin/python -m scripts.train_research breast_ultrasound` (also `endoscopy`, `eeg`; 5–10 min each). Without the
+weights `/verify` still gives the seal verdict and only leaves out the AI reading.
 
 `scripts.calibrate_shield` and `scripts.train_detective` are only needed to **re-measure**: the
 shield threshold and the detective's measured quality already ship with the repository, so a

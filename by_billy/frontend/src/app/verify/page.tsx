@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 import PageShell from "@/components/PageShell";
+import AnalysisCard from "@/components/AnalysisCard";
 import UploadDropzone from "@/components/UploadDropzone";
-import { Button, Card, DoctorNote, ErrorBox, Field, ProgressBar, Spinner, errorMessage } from "@/components/ui";
+import { Button, Card, DoctorNote, ErrorBox, Field, ProgressBar, Segmented, Spinner, errorMessage } from "@/components/ui";
 import { useLanguage } from "@/lib/language-context";
 import dictionary from "@/lib/dictionary";
 import { USE_MOCK, api, pngSrc } from "@/lib/api";
-import type { VerifyResponse, VerifyStatus } from "@/lib/types";
+import type { Study, VerifyResponse, VerifyStatus } from "@/lib/types";
 import { VerifyIcon } from "@/components/icons";
 
 const d = dictionary.verify;
+const STUDIES: Study[] = ["chest_xray", "breast_ultrasound", "endoscopy", "eeg"];
 
 // P1-02: unsigned is a warning, not a neutral "nothing to see here" grey — stripping the seal
 // ID from a tampered image also yields "unsigned", so it must read as a caution, not a pass.
@@ -24,6 +26,7 @@ const statusStyle: Record<VerifyStatus, string> = {
 export default function VerifyPage() {
   const { t } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
+  const [study, setStudy] = useState<Study>("chest_xray");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<VerifyResponse | null>(null);
@@ -33,7 +36,7 @@ export default function VerifyPage() {
     setError(null);
     setResult(null);
     try {
-      setResult(await api.verify(f));
+      setResult(await api.verify(f, study));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -68,6 +71,17 @@ export default function VerifyPage() {
     <PageShell title={t(d.title)} subtitle={t(d.subtitle)} icon={VerifyIcon} step="verify">
       {!result && (
         <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-sm font-medium">{t(d.study.label)}</p>
+            <Segmented<Study>
+              label={t(d.study.label)}
+              options={STUDIES.map((s) => ({ value: s, label: t(d.study.options[s]) }))}
+              value={study}
+              onChange={setStudy}
+              disabled={loading}
+            />
+            <p className="mt-2 text-xs text-muted">{t(study === "eeg" ? d.study.eegHint : d.study.hint)}</p>
+          </div>
           <UploadDropzone file={file} onFile={onFile} disabled={loading} />
           {loading && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
@@ -222,6 +236,8 @@ export default function VerifyPage() {
               </Card>
               )}
 
+              {/* The chest X-ray reading stays off the screen: it flags 17% of healthy images. */}
+              {result.study && result.study !== "chest_xray" && <AnalysisCard analysis={result.analysis} />}
 
               <DoctorNote />
               <Button variant="ghost" onClick={reset} className="w-full">

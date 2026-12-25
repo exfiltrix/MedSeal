@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import studies
 from app.auth import read_scope, require_admin
 from app.routers.crash_test import BUILTIN_MODEL
 from app.db import get_session
@@ -45,8 +46,8 @@ def issue_passport(body: PassportIn, session: Session = Depends(get_session)):
     m = session.get(AIModel, body.model_id)
     if m is None:
         raise HTTPException(404, "Model not found")
-    if m.version != BUILTIN_MODEL["version"]:
-        raise HTTPException(400, "Only the built-in DenseNet is supported")
+    if m.version != BUILTIN_MODEL["version"] and m.version not in studies.BY_VERSION:
+        raise HTTPException(400, "Only the built-in models are supported")
     if body.crash_test_id is None:
         ct = session.scalar(
             select(CrashTest)

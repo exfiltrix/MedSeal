@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { demoToken } from "@/lib/demoMode";
 import { forward, isCrossSite, SESSION_COOKIE } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   }
   const body = await req.formData().catch(() => null);
   if (!body) return NextResponse.json({ detail: "Invalid multipart upload" }, { status: 415 });
-  return forward(req, "/verify", req.cookies.get(SESSION_COOKIE)?.value, {
+  return forward(req, "/verify", demoToken(req.headers) ?? req.cookies.get(SESSION_COOKIE)?.value, {
     method: "POST", body,
   });
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DEMO_ORG, demoToken } from "./demoMode";
 
 // Server-only (route handlers and src/proxy.ts). Never import this from a "use client" file.
 //
@@ -47,7 +48,7 @@ export type Gate = { ok: true; token: string } | { ok: false; response: NextResp
 export function sessionGate(req: NextRequest): Gate {
   if (isCrossSite(req.method, req.headers)) return { ok: false, response: json("Cross-site request refused", 403) };
   if (!BACKEND_URL) return { ok: false, response: json("Not configured: set MEDSEAL_BACKEND_URL", 503) };
-  const token = req.cookies.get(SESSION_COOKIE)?.value;
+  const token = demoToken(req.headers) ?? req.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return { ok: false, response: json("Not signed in", 401) };
   return { ok: true, token };
 }
@@ -83,5 +84,8 @@ export async function forward(req: NextRequest, path: string, token: string | un
 export async function proxyAsUser(req: NextRequest, path: string, init: RequestInit = {}): Promise<NextResponse> {
   const gate = sessionGate(req);
   if (!gate.ok) return gate.response;
+  if (path.startsWith("/client/") && demoToken(req.headers)) {
+    path += `${path.includes("?") ? "&" : "?"}org=${encodeURIComponent(DEMO_ORG)}`;
+  }
   return forward(req, path, gate.token, init);
 }
