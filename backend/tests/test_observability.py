@@ -33,8 +33,9 @@ def test_request_id_is_generated_or_propagated(client):
 def test_access_log_hides_public_check_tokens(client, caplog):
     with caplog.at_level(logging.INFO, logger="medseal.access"):
         client.get("/api/check/SECRET-TOKEN-123")
+        client.post("/api/dicom-web/studies/1.2.3")
     paths = [r.path for r in caplog.records if r.name == "medseal.access"]
-    assert paths == ["/api/check/***"]
+    assert paths == ["/api/check/***", "/api/dicom-web/studies/***"]
 
 
 def test_json_log_line_carries_the_request_id():

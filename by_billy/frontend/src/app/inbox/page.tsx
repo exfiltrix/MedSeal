@@ -380,7 +380,7 @@ export default function InboxPage() {
                     </span>
                     <span className="text-xs text-muted">
                       {new Date(item.received_at).toLocaleTimeString(localeOf(lang))} ·{" "}
-                      {item.source === "folder" ? t(d.fromFolder) : t(d.fromUpload)}
+                      {item.source === "stow" ? "DICOMweb" : item.source === "folder" ? t(d.fromFolder) : t(d.fromUpload)}
                       {item.device ? ` · ${item.device}` : ""}
                     </span>
                     {item.reviewed ? (

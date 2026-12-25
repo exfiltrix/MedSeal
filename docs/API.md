@@ -117,6 +117,14 @@ Folders (backend setting `MEDSEAL_WATCH_DIR`, default `data/watch`), polled ever
 `GET /automation` → `{watching, scanner_dir, incoming_dir, interval_s, gateway, sealed, verified, failed, last_event: {at, text} | null, warmup}`
 `POST /automation/run` → process both folders now → `{sealed, verified}`
 
+## DICOMweb Store Instances
+
+`POST /dicom-web/studies` or `POST /dicom-web/studies/{StudyInstanceUID}` accepts a binary STOW-RS subset. Use the active certified gateway's private bearer token, with a nonblank assigned hospital. Send up to 50 binary Part 10 files as `multipart/related; type="application/dicom"; boundary=...`, each part `Content-Type: application/dicom`, maximum 50 MiB for the entire request. Only supported single-frame grayscale images are accepted. The service seals each file, stores the processed copy, and verifies it into that hospital's inbox. An existing seal on a different device is a conflict. Repeating the same request after completion does not add another item.
+
+The response is `application/dicom+json`. `00081199` lists successful SOP references and `00081198` failed ones. HTTP 200 means all accepted, 202 mixed, 409 none accepted. Malformed framing gives 400, size overflow 413 and unsupported media 415. A batch is processed per instance. Check failure sequences before retrying. This endpoint does not provide QIDO/WADO, whole-study archival, multiframe decoding or bidirectional integration. Keep the original in the PACS.
+
+For [Orthanc's DICOMweb plugin](https://orthanc.uclouvain.be/book/plugins/dicomweb.html) set `DicomWeb.Servers.medseal.Url` to `https://<host>/backend/dicom-web/` and its `HttpHeaders.Authorization` to the gateway bearer credential. Set `StowMaxInstances` and `StowMaxSize` within the above limits. Use `POST /dicom-web/servers/medseal/stow` on Orthanc with `{"Resources":["<Orthanc instance id>"]}`. Protect the Orthanc configuration and logs.
+
 ## Inbox (doctor)
 `POST /inbox` — multipart, field `files` (repeat, max 50) → the new items, most urgent first. The
 frontend's batch-check flow posts one file at a time (same endpoint, one-element `files` each call)

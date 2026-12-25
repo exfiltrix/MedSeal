@@ -3,6 +3,8 @@
 Different X-rays share ~0% identical tiles (each tile hash is bound to uid/y/x/shape/dtype),
 so requiring >=50% identical tiles against a same-shape/dtype candidate cannot false-match on
 "all chest X-rays look alike" — only a derivative of the SAME sealed image clears that bar.
+Blank tiles are the exception: the empty background of two unrelated scans is identical. A blank
+tile that matches is therefore no evidence either way and is left out of the fraction.
 dhash_hex only narrows which candidates get the expensive exact check; it is never trusted by
 itself and is not part of the signed format (see imaging.dhash).
 """
@@ -39,13 +41,26 @@ def find_content_match(session: Session, px, shape_json: str, dtype: str) -> tup
         if not sealed:
             continue
         now = core.tile_hashes(px, row.uid, row.tile)
-        fraction = sum(1 for k, v in sealed.items() if now.get(k) == v) / len(sealed)
+        fraction = _overlap(px, row.tile, sealed, now)
         if best is None or fraction > best[1]:
             best = (row, fraction)
 
     if best and best[1] >= MATCH_THRESHOLD:
         return best
     return None
+
+
+def _overlap(px, tile: int, sealed: core.Leaves, now: core.Leaves) -> float:
+    """Share of identical tiles, ignoring matching blank ones. Exactly 1.0 only if every tile matches."""
+    same = [k for k, v in sealed.items() if now.get(k) == v]
+    if len(same) == len(sealed):
+        return 1.0
+    blank = sum(1 for y, x in same if _is_blank(px[y:y + tile, x:x + tile]))
+    return (len(same) - blank) / (len(sealed) - blank)
+
+
+def _is_blank(block) -> bool:
+    return bool((block == block[0, 0]).all())
 
 
 def backfill_dhash(session: Session, read_file: Callable[[Seal], bytes | None]) -> int:

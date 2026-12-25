@@ -18,6 +18,7 @@ from tests.conftest import admin_headers, xray_png
 from tests.test_api import seal, verify
 
 THREAT_TESTS = {
+    "T18": ["test_stow::test_store_for_registered_hospital", "test_stow::test_store_limits_and_partial_response"],
     "T13": ["test_tenants::test_inbox_boundary", "test_tenants::test_organisation_details_require_matching_access",
             "test_device_scope::test_device_sees_own_seals_only"],
     "T14": ["test_tenants::test_web_device_and_ownership", "test_tenants::test_mapped_folders"],

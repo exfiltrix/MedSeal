@@ -40,6 +40,7 @@ production start (`scripts/encrypt_keys.py` converts them). Revocation: `devices
 | T15 | Concurrent bootstrap or spoofed proxy address | Transaction lock and explicit proxy allowlist | One model, separate IP budgets | ✅ |
 | T16 | Lost blockchain receipt or concurrent batching | Durable encrypted signed transaction and database lock | Same batch on retry | ✅ |
 | T17 | Anchor key exposure | PKCS#11 signing and production startup guard | Unsafe configuration refused | ✅ |
+| T18 | Cross-hospital PACS upload | Certified device token only, fixed hospital, bounded multipart and redacted study path | No cross-hospital access | ✅ |
 
 ## Honest limits (say them if asked — it builds trust)
 - An image altered **before** the seal (compromised scanner) is not detectable by the seal → that's why the gateway sits next to the scanner and the detective exists.

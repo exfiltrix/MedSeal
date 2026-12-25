@@ -26,7 +26,7 @@ export type InboxReason =
 export type InboxItem = {
   id: number;
   file_name: string;
-  source: "upload" | "folder";
+  source: "upload" | "folder" | "stow";
   received_at: string;
   status: VerifyStatus | "error";
   severity: Severity;

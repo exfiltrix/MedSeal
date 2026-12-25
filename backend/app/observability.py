@@ -26,7 +26,7 @@ request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", d
 router = APIRouter(tags=["health"])
 access_log = logging.getLogger("medseal.access")
 # Capability tokens travel in some paths (public QR check): never write them to a log.
-_SECRET_PATH = re.compile(r"(/api/check/)[^/]+")
+_SECRET_PATH = re.compile(r"(/api/(?:check|dicom-web/studies)/)[^/]+")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
