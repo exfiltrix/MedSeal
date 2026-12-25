@@ -23,6 +23,7 @@ from app.config import settings
 from app.imaging import (
     LoadedImage,
     ai_applicable,
+    comparable_meta,
     display_pixels,
     meta_fields,
     meta_hash,
@@ -109,6 +110,9 @@ def _metadata_changed(image: LoadedImage, row) -> tuple[bool, list[str]]:
     if meta_hash(current_meta).hex() == row.meta_hash_hex:
         return False, []
     stored_meta = json.loads(row.meta_json or "{}")
+    # meta_json itself is trusted only if it is what the signed hash covers.
+    if meta_hash(stored_meta).hex() == row.meta_hash_hex and comparable_meta(stored_meta) == comparable_meta(current_meta):
+        return False, []
     changed = sorted(k for k in set(stored_meta) | set(current_meta) if stored_meta.get(k) != current_meta.get(k))
     return True, changed
 

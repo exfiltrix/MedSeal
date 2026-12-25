@@ -8,10 +8,13 @@ exactly on the nodule. (An image editor would drop the medseal_uid chunk and the
 read as "unsigned" instead.) The nodule sits in the right lung field, ~4% of the image wide.
 """
 import argparse
+import io
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, PngImagePlugin
+
+from app.imaging import with_display_chunks
 
 
 def paint_nodule(px: np.ndarray, cy: float = 0.42, cx: float = 0.30, size: float = 0.04) -> np.ndarray:
@@ -63,7 +66,11 @@ def main():
     if px.ndim == 3:
         raise SystemExit("Expected a greyscale X-ray PNG.")
     out = src.with_name(f"{src.stem}_tampered.png")
-    Image.fromarray(paint_nodule(px), img.mode).save(out, pnginfo=info)
+    # Only the pixels change: colour chunks and ICC stay, so the verdict is about the nodule alone.
+    keep = {k: img.info[k] for k in ("icc_profile", "transparency") if k in img.info}
+    buf = io.BytesIO()
+    Image.fromarray(paint_nodule(px), img.mode).save(buf, "PNG", pnginfo=info, **keep)
+    out.write_bytes(with_display_chunks(buf.getvalue(), img.info))
     print("saved", out)
 
 

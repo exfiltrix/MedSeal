@@ -90,8 +90,12 @@ Output: one score per pathology in `model.pathologies` (use "Pneumonia" for the 
 - **v3 (current, review round 1):** DICOM as v2; PNG additionally binds the chunks that change how a
   viewer renders the same pixels — `gAMA`, `cHRM`, `sRGB`, `tRNS` (values) and `iCCP` (sha256 of the
   profile). Before v3 a `gAMA`/ICC chunk added after sealing re-rendered the image while `/verify`
-  still said `authentic`. The fields are read from the sealed copy itself (re-saving drops
-  `gAMA`/`cHRM`/`sRGB` and keeps ICC), so the copy handed back always verifies cleanly.
+  still said `authentic`. The fields are read from the sealed copy itself, which keeps all of
+  these chunks (`imaging.with_display_chunks` writes back the ones Pillow drops), so it renders like the
+  upload and both the copy and the untouched original verify as `authentic`. `gAMA` 1/2.2
+  (0.45455) is compared as "no gamma" (`comparable_meta`): PNG tools add and drop it silently. PNGs
+  sealed before this fix lost any other `gAMA`/`cHRM`/`sRGB`: their copy verifies, but the original
+  still reads `tampered`.
 - PNG de-identification: the sealed copy keeps only the `medseal_uid` text chunk; every other
   `tEXt`/`iTXt`/`zTXt` chunk and EXIF is dropped (T12 — PNG exports carry patient names there).
 - De-identification (`strip_patient_tags`) removes every element with VR `PN` recursively
