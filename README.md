@@ -6,6 +6,8 @@
 
 National AI Hackathon (Namangan, 2026) · track "Medicine" · official task №6 — ethics and safety standards for AI that reads X-ray and CT.
 
+Полное описание проекта на русском: [docs/PROJECT.md](docs/PROJECT.md) · что изменилось: [docs/CHANGES.md](docs/CHANGES.md)
+
 ## The problem
 
 - Fake tumours can be injected into or removed from CT scans; unwarned radiologists and a screening AI were fooled almost every time (CT-GAN, USENIX Security 2019).

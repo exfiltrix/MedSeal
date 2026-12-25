@@ -146,7 +146,7 @@ verifies the chain and the external anchors on arrival.
 | crash_tests | id, model_id, n_images, results_json, robustness_score, created_at |
 | passports | id, model_id, crash_test_id, verdict, conditions (JSON codes), organisation, report_json (frozen snapshot), signature_hex, created_at |
 
-New columns on existing tables are added on startup by `db._add_missing_columns` (no Alembic);
+New columns on existing tables are added on startup by `db._add_missing_columns` for pre-Alembic databases;
 `db._ensure_seal_uid_index` adds a unique index on `seals.uid` once no legacy duplicates block it.
 The external anchor file (§1c) lives outside this database on purpose — see CRY-03.
 
@@ -160,23 +160,17 @@ Seal/verify < 50 ms per image; shield < 1 s; crash test 50 images < 2 min on CPU
   HSM, with verifiers holding only `root.pub`.
 - **O(n) content-based recovery.** §1b scans every sealed row's `dhash_hex` linearly. Fine at
   demo scale; production would index by a dhash prefix (e.g. a bucketed/LSH index).
-- **Single-process locks.** `ledger.append`'s lock (SEC-05) and the crash-test worker's queue
-  lock (SEC-02) are `threading.Lock`s local to one Python process. A multi-worker deployment
-  (multiple `uvicorn` processes) needs a database-level lock instead — SQLite's own
-  `prev_hash UNIQUE` constraint plus the one-retry-on-`IntegrityError` path is what currently
-  keeps a multi-process race from corrupting the chain, at the cost of an occasional 500 under
-  very tight concurrency across processes.
-- **No rate limiting.** Every endpoint is open to as many requests as the process can serve
-  (beyond the crash-test worker's own single-job queue and the 50 MB / `MEDSEAL_MAX_PIXELS`
-  upload limits). Out of scope for this remediation round.
+- **Single-process locks on SQLite.** On PostgreSQL ledger appends and the crash-test queue use
+  database advisory locks, so several workers are safe; the SQLite demo relies on process-local locks.
+- **Rate limit is per process.** 120 POSTs a minute per IP (`app/security.py`, `MEDSEAL_RATE_LIMIT`), counted
+  in memory: with N API workers the effective limit is up to N times higher.
 - **Merkle tree has no leaf/node domain separation.** The frozen format hashes leaves and
   internal nodes the same way (no distinguishing prefix byte), which is a known weakness in some
   Merkle constructions (a second-preimage style leaf/node confusion). The tile-hash and Merkle
   format is frozen (`GOLDEN_ROOT`) and deliberately not changed here; a future tile-format v2
   would be the place to fix this, versioned the same way `sig_version`/`meta_version` are.
-- **Shield not proven robust to an adaptive attacker.** Every shield result carries
-  `adaptive_attack_tested: false`; AI-03 (PGD against the shield itself via a BPDA
-  approximation) is not implemented in this environment (no local torch install).
+- **Shield is bypassed by an adaptive attacker.** Measured for the X-ray model (`scripts/adaptive_attack.py`):
+  63% / 90% of such attacks pass unnoticed at eps 1; the passport adds `shield_bypassable_adaptive`.
 - **Shield false alarms on full-resolution X-rays.** The threshold (10.419) was calibrated on
   300 px NIH images (~1% false alarms). On clean 1024 px RSNA Pneumonia DICOMs (the same NIH
   source at full resolution, n=300) it flags **18–22%**: a single area resize 1024→224 keeps
