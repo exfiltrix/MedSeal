@@ -117,7 +117,8 @@ def process(session: Session, data: bytes, file_name: str, source: str, *, hospi
     session.commit()  # the row exists before the expensive part, so a crash is visible as "processing"
 
     try:
-        result = verify_upload(session, load_image(data), actor=actor or f"inbox:{source}", ip=ip)
+        result = verify_upload(session, load_image(data), actor=actor or f"inbox:{source}", ip=ip,
+                               scope=hospital)
         severity, reasons = triage(result)
         status = result["status"]
         state = "done"

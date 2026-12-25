@@ -30,7 +30,7 @@ def device_json(d: Device) -> dict:
     }
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_admin)])
 def list_devices(session: Session = Depends(get_session)):
     return [device_json(d) for d in session.scalars(select(Device).order_by(Device.id))]
 

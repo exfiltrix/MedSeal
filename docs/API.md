@@ -9,7 +9,7 @@ All times are UTC ISO strings: `"2026-09-26T10:00:00Z"`.
 ## Devices
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
-| GET | `/devices` | — (public) | — | list of devices |
+| GET | `/devices` | admin | — | list of devices |
 | POST | `/devices` | `Authorization: Bearer <MEDSEAL_ADMIN_TOKEN>` | `{name, hospital}` | `201` device + a **one-time** bearer token; key pair is generated, private key stays server-side only |
 | POST | `/devices/{id}/revoke` | admin token | — | device with `revoked: true` |
 
@@ -54,6 +54,9 @@ The web endpoint rejects requests larger than 50 MB with 413.
 `GET /ledger/check` (public — counts only) → `{ "ok": true, "entries": 12, "broken": [], "anchors_checked": 12, "anchor_mismatch": [] }` — walks the hash chain and (CRY-03) re-verifies every root-signed external anchor; `broken` lists rows whose stored content no longer matches their own `entry_hash`, `anchor_mismatch` lists row ids whose anchored `head_hash` no longer matches — this is what catches a full, internally-consistent chain rewrite that `broken` alone cannot.
 
 ## Verify
+Verification is public. The rendered preview is derived exclusively from the uploaded file.
+Only administrators and signed-in users of the issuing hospital see the device, seal ID, recovered
+UID and seal timestamp. Other callers receive null device and seal ID, the submitted UID and no timestamp.
 `POST /verify` — form: `file`
 ```json
 { "status": "authentic | tampered | unsigned | forged",
@@ -235,7 +238,9 @@ when done:
 ## Passport
 `POST /passport` — `Authorization: Bearer <MEDSEAL_ADMIN_TOKEN>` — `{model_id, crash_test_id?, organisation?}` → `201` passport JSON
 - **P1-04:** admin-only (`401` without the admin token) — the frontend calls its own `POST /api/passport` route handler,
-  same as crash tests above. Reading endpoints below stay public.
+  same as crash tests above. A passport with an organisation is visible only to an administrator
+  or a personal session of that organisation (also enforced on PDF and list). Public reports omit
+  the organisation. The fingerprint validation endpoint is public and returns no report.
 - `crash_test_id` defaults to the model's latest finished crash test. `organisation` = responsible organisation (free text, may be empty).
 - Errors: 404 unknown model / crash test of another model, 409 no finished crash test yet, **409 crash test does not meet
   the passport protocol** (`PROTOCOL = {method: "pgd", min_images: 50, eps_required: [1], min_images_reverse: 20, version: 2}` — see `protocol_compliant` above;

@@ -94,3 +94,39 @@ def test_mapped_folders(client, tmp_path, monkeypatch):
     (settings.watch_dir / "alias").symlink_to(settings.watch_dir / "unknown", target_is_directory=True)
     monkeypatch.setattr(settings, "watch_hospitals", {"alias": "Alpha"})
     assert watcher.run_once() == (0, 0)
+
+
+def test_organisation_details_require_matching_access(client, device):
+    from tests.test_api import seal
+    from tests.test_passport import add_crash_test
+
+    meta, data = seal(client, device, xray_png())
+    a = _signed_in(client, "med1", "doctor", hospital=device["hospital"])
+    b = _signed_in(client, "med2", "doctor", hospital="Beta")
+    mid = client.get("/api/models").json()[0]["id"]
+    add_crash_test(mid)
+    p = client.post("/api/passport", headers=admin_headers(),
+                    json={"model_id": mid, "organisation": device["hospital"]}).json()
+    url = f"/api/passport/{p['id']}"
+    for headers in ({}, b, device["auth"]):
+        assert client.get("/api/devices", headers=headers).status_code in (401, 403)
+        assert client.get("/api/passports", headers=headers).json() == []
+        assert client.get(url, headers=headers).status_code == 404
+        assert client.get(url + "/pdf", headers=headers).status_code == 404
+    assert client.get(url, headers=a).json()["organisation"] == device["hospital"]
+    assert client.get(url + "/pdf", headers=a).content.startswith(b"%PDF")
+    assert client.get(url + "/verify").json()["valid"]
+    assert client.get("/api/devices", headers=admin_headers()).json()[0]["id"] == device["id"]
+    for headers in ({}, b):
+        result = client.post("/api/verify", headers=headers, files={"file": ("x.png", data)}).json()
+        assert result["status"] == "authentic" and result["preview_png"]
+        assert result["device"] is result["seal_id"] is None and "sealed_at" not in result
+    own = client.post("/api/verify", headers=a, files={"file": ("x.png", data)}).json()
+    assert own["device"] == device["name"] and own["seal_id"] == meta["seal_id"]
+    item = client.post("/api/inbox", headers=b, files={"files": ("x.png", data)}).json()[0]
+    result = client.get(f"/api/inbox/{item['id']}", headers=b).json()["result"]
+    assert result["seal_id"] is result["device"] is None
+    for path in ("/stats", "/anchors", "/ledger/check", "/check/" + meta["check_token"]):
+        response = client.get("/api" + path)
+        assert response.status_code == 200
+        assert not any(field in response.text for field in ("preview_png", "patient_ref", "file_name", "token_hash"))

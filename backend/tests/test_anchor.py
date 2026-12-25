@@ -59,7 +59,7 @@ def test_run_requires_admin(client, chain):
 
 def test_seal_is_pending_then_anchored(client, device, chain):
     _, sealed = seal(client, device, xray_png(seed=2))
-    result = verify(client, sealed)
+    result = verify(client, sealed, headers=admin_headers())
     assert result["status"] == "authentic" and result["blockchain"] == {"status": "pending"}
     assert result["sealed_at"].endswith("Z")
 

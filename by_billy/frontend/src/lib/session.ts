@@ -60,11 +60,11 @@ export function clientHeaders(req: NextRequest): Record<string, string> {
     : {};
 }
 
-export async function forward(req: NextRequest, path: string, token: string, init: RequestInit = {}): Promise<NextResponse> {
+export async function forward(req: NextRequest, path: string, token: string | undefined, init: RequestInit = {}): Promise<NextResponse> {
   const res = await fetch(`${BACKEND_URL}${path}`, {
     cache: "no-store",
     ...init,
-    headers: { ...init.headers, ...clientHeaders(req), Authorization: `Bearer ${token}` },
+    headers: { ...init.headers, ...clientHeaders(req), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   const contentType = res.headers.get("content-type") ?? "application/json";
   if (!contentType.includes("application/json")) {

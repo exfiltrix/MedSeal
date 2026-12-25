@@ -22,8 +22,8 @@ def seal(client, device, data: bytes, name="img.png"):
     return body, client.get(body["download_url"], headers=device["auth"]).content
 
 
-def verify(client, data: bytes, name="img.png"):
-    r = client.post("/api/verify", files={"file": (name, data)})
+def verify(client, data: bytes, name="img.png", *, headers=None):
+    r = client.post("/api/verify", files={"file": (name, data)}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -269,7 +269,8 @@ def test_device_never_exposes_private_key_or_token(client, device, tmp_path):
     assert len(device["public_key_hex"]) == 64
     assert len(device["token"]) > 20  # returned once, at creation, only
     stored = (tmp_path / "keys" / f"device_{device['id']}.pem").read_bytes()
-    listed = client.get("/api/devices").text
+    listed = client.get("/api/devices", headers=admin_headers()).text
+    assert device["name"] in listed
     assert stored.startswith(b"MSB1") and b"PRIVATE KEY" not in stored  # encrypted at rest
     assert "PRIVATE" not in listed
     assert device["token"] not in listed
@@ -281,7 +282,7 @@ def test_png_round_trip(client, device):
     assert body["tiles"] == 256 and body["tile"] == 32
     assert np.array_equal(png_pixels(sealed), png_pixels(original))  # pixels unchanged
 
-    result = verify(client, sealed)
+    result = verify(client, sealed, headers=admin_headers())
     assert result["status"] == "authentic"
     assert result["device"] == "KT-01" and result["changed_tiles"] == []
     assert result["note"] == "Final decision is made by the doctor."

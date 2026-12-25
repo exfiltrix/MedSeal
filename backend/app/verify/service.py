@@ -122,7 +122,8 @@ def _patient_check(image: LoadedImage, row) -> tuple[str, str | None]:
     return "mismatch", "patient_mismatch"
 
 
-def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous", ip: str | None = None) -> dict:
+def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous", ip: str | None = None,
+                  scope: str | None = "") -> dict:
     t0 = time.perf_counter()
     row = ledger.find_by_uid(session, image.uid) if image.uid else None
     matched_by: str | None = "uid" if row is not None else None
@@ -182,6 +183,12 @@ def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous"
                 result.update(reason="metadata_changed", changed_meta=changed_meta)
             if warning:
                 result["warning"] = warning
+
+    # Public integrity checks render only the submitted image. Do not reveal a recovered
+    # identifier or the issuing organisation when the viewer is outside the hospital.
+    if row is not None and scope is not None and (not scope or device is None or device.hospital != scope):
+        result.update(device=None, seal_id=None, uid=image.uid)
+        result.pop("sealed_at", None)
 
     result["verify_ms"] = round((time.perf_counter() - t0) * 1000, 2)
     display = display_pixels(image)

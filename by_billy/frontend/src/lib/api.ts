@@ -138,8 +138,7 @@ export function pngSrc(b64OrUrl: string): string {
 }
 
 const realApi = {
-  // Goes through the Next.js route handler (src/app/api/seal/route.ts): the device token that
-  // authorizes sealing is a server-only secret, used only for a signed-in operator or admin.
+  // The backend resolves the operator and gateway from the personal session.
   seal: (file: File) => {
     ensureBackendConfigured();
     const form = new FormData();
@@ -150,7 +149,7 @@ const realApi = {
   verify: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return post<VerifyResponse>("/verify", form);
+    return viaProxy<VerifyResponse>("/api/verify", { method: "POST", body: form });
   },
 
   // Doctor's inbox: images are verified automatically, most urgent first. Goes through the
@@ -219,9 +218,9 @@ const realApi = {
       body: JSON.stringify({ model_id: modelId, crash_test_id: crashTestId }),
     });
   },
-  getPassport: (id: number) => request<Passport>(`/passport/${id}`),
+  getPassport: (id: number) => viaProxy<Passport>(`/api/passport/${id}`),
   passportPdfUrl: (id: number, lang: "uz" | "ru" | "en") =>
-    backendUrl(`${API_BASE_URL}/passport/${id}/pdf?lang=${lang}`),
+    `/api/passport/${id}/pdf?lang=${lang}`,
 
   getStats: () => request<Stats>("/stats"),
 };

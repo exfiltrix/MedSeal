@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import require_admin
+from app.auth import read_scope, require_admin
+from app.routers.crash_test import BUILTIN_MODEL
 from app.db import get_session
 from app.models import AIModel, CrashTest, Passport, iso_utc, utcnow
 from app.passport import pdf, report, signing
@@ -32,9 +33,9 @@ def passport_json(p: Passport) -> dict:
     }
 
 
-def _get(session: Session, passport_id: int) -> Passport:
+def _get(session: Session, passport_id: int, scope: str | None) -> Passport:
     p = session.get(Passport, passport_id)
-    if p is None:
+    if p is None or (scope is not None and p.organisation and p.organisation != scope):
         raise HTTPException(404, "Passport not found")
     return p
 
@@ -44,6 +45,8 @@ def issue_passport(body: PassportIn, session: Session = Depends(get_session)):
     m = session.get(AIModel, body.model_id)
     if m is None:
         raise HTTPException(404, "Model not found")
+    if m.version != BUILTIN_MODEL["version"]:
+        raise HTTPException(400, "Only the built-in DenseNet is supported")
     if body.crash_test_id is None:
         ct = session.scalar(
             select(CrashTest)
@@ -96,18 +99,20 @@ def issue_passport(body: PassportIn, session: Session = Depends(get_session)):
 
 @router.get("/passport/{passport_id}/verify")
 def verify_passport(passport_id: int, session: Session = Depends(get_session)):
-    p = _get(session, passport_id)
+    p = _get(session, passport_id, None)
     return {"valid": signing.verify(p), "fingerprint": signing.fingerprint(p)}
 
 
 @router.get("/passport/{passport_id}")
-def get_passport(passport_id: int, session: Session = Depends(get_session)):
-    return passport_json(_get(session, passport_id))
+def get_passport(passport_id: int, session: Session = Depends(get_session),
+                 scope: str | None = Depends(read_scope)):
+    return passport_json(_get(session, passport_id, scope))
 
 
 @router.get("/passport/{passport_id}/pdf")
-def passport_pdf(passport_id: int, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session)):
-    body = pdf.render(passport_json(_get(session, passport_id)), lang)
+def passport_pdf(passport_id: int, lang: Literal["uz", "ru", "en"] = "uz", session: Session = Depends(get_session),
+                 scope: str | None = Depends(read_scope)):
+    body = pdf.render(passport_json(_get(session, passport_id, scope)), lang)
     return Response(
         body,
         media_type="application/pdf",
@@ -116,9 +121,12 @@ def passport_pdf(passport_id: int, lang: Literal["uz", "ru", "en"] = "uz", sessi
 
 
 @router.get("/passports")
-def list_passports(model_id: int | None = None, session: Session = Depends(get_session)):
+def list_passports(model_id: int | None = None, session: Session = Depends(get_session),
+                 scope: str | None = Depends(read_scope)):
     """Issued passports, newest first: summary only (open one with GET /passport/{id})."""
     q = select(Passport).order_by(Passport.id.desc())
+    if scope is not None:
+        q = q.where(Passport.organisation.in_(["", scope]))
     if model_id is not None:
         q = q.where(Passport.model_id == model_id)
     out = []

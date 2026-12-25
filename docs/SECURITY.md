@@ -35,6 +35,11 @@ production start (`scripts/encrypt_keys.py` converts them). Revocation: `devices
 | T10 | Malicious upload (huge/malformed DICOM) | size limit 50 MB, type check, pydicom in try/except, no code execution, timeouts | 400 error | ✅ |
 | T11 | Web attacks | OWASP Top 10: input validation, parameterized SQL (SQLAlchemy), security headers, rate limiting, CSRF same-site check, separate logins (gateway / doctor / client / admin) | — | basic |
 | T12 | Patient data leak | DICOM PHI tags and PNG text chunks/EXIF stripped on sealing; blockchain holds only hashes; storage in Uzbekistan is a deployment requirement, not enforced by code | — | ✅ |
+| T13 | Cross-hospital reads | Session scope on inbox, device ownership and organisation reports | 404 or empty result | ✅ |
+| T14 | Wrong gateway or forged operator | Hospital assignment, pinned folder handles, authenticated actor | Access denied | ✅ |
+| T15 | Concurrent bootstrap or spoofed proxy address | Transaction lock and explicit proxy allowlist | One model, separate IP budgets | ✅ |
+| T16 | Lost blockchain receipt or concurrent batching | Durable encrypted signed transaction and database lock | Same batch on retry | ✅ |
+| T17 | Anchor key exposure | PKCS#11 signing and production startup guard | Unsafe configuration refused | ✅ |
 
 ## Honest limits (say them if asked — it builds trust)
 - An image altered **before** the seal (compromised scanner) is not detectable by the seal → that's why the gateway sits next to the scanner and the detective exists.

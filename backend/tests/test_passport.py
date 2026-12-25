@@ -151,9 +151,9 @@ def test_issue_and_read(client, model_id, device):
 
     # frozen: later activity does not rewrite an issued passport
     assert client.post("/api/devices", json={"name": "KT-02"}, headers=admin_headers()).status_code == 201
-    assert client.get(f"/api/passport/{p['id']}").json() == p
+    assert client.get(f"/api/passport/{p['id']}", headers=admin_headers()).json() == p
 
-    listed = client.get("/api/passports").json()
+    listed = client.get("/api/passports", headers=admin_headers()).json()
     assert listed[0]["id"] == p["id"] and listed[0]["robustness_score"] == 0.2
     assert client.get("/api/passport/999").status_code == 404
 
@@ -210,7 +210,7 @@ def test_not_allowed_without_shield(client, model_id, tmp_path, monkeypatch):
 def test_pdf(client, model_id, lang):
     add_crash_test(model_id)
     pid = client.post("/api/passport", json={"model_id": model_id, "organisation": "Oʻzbekiston"}, headers=admin_headers()).json()["id"]
-    r = client.get(f"/api/passport/{pid}/pdf", params={"lang": lang})
+    r = client.get(f"/api/passport/{pid}/pdf", params={"lang": lang}, headers=admin_headers())
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/pdf"
     assert f"medseal-passport-{pid}-{lang}.pdf" in r.headers["content-disposition"]

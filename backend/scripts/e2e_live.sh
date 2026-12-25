@@ -9,7 +9,7 @@
 # This is the HTTP twin of scripts/demo_smoke.py: demo_smoke proves the pipeline in-process
 # against a throwaway database, this one proves the two processes a jury will actually see.
 # It deliberately talks to the RUNNING servers instead of starting its own, so it also
-# catches configuration mistakes (stale device token, wrong .env.local, a backend left
+# catches configuration mistakes (wrong gateway assignment, wrong .env.local, a backend left
 # running against the wrong database).
 #
 # Tools: curl for all HTTP, plus the backend's own .venv python for JSON parsing, for the
@@ -21,7 +21,6 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BACKEND_DIR=$(dirname "$SCRIPT_DIR")
 REPO_ROOT=$(dirname "$BACKEND_DIR")
 PYTHON="${MEDSEAL_PYTHON:-$BACKEND_DIR/.venv/bin/python}"
-ENV_LOCAL="$REPO_ROOT/by_billy/frontend/.env.local"
 SAMPLES="$REPO_ROOT/data/samples"
 SAMPLE="${MEDSEAL_E2E_SAMPLE:-00000001_000.png}"
 UNRELATED_SAMPLE="${MEDSEAL_E2E_UNRELATED:-00027426_000.png}"
@@ -54,10 +53,6 @@ check_in() {  # check_in <label> <allowed-a> <allowed-b> <actual>
   esac
 }
 code() { curl -s -o /dev/null -w '%{http_code}' -m 60 "$@"; }
-env_local() {  # value of KEY in .env.local, surrounding quotes stripped
-  [ -f "$ENV_LOCAL" ] || return 0
-  sed -n "s/^$1=//p" "$ENV_LOCAL" | tail -n 1 | tr -d "\"'"
-}
 jget() {  # jget <json-file> <python expression over d> -> value
   "$PYTHON" -c '
 import json, sys
@@ -70,7 +65,7 @@ print(v if not isinstance(v, (dict, list)) else json.dumps(v))
 ' "$1" "$2" 2>/dev/null
 }
 verify() {  # verify <file>: POST /verify, answer in $WORK/verify.json
-  VERIFY_CODE=$(curl -s -o "$WORK/verify.json" -w '%{http_code}' -m 300 -F "file=@$1" "$BACKEND/verify")
+  VERIFY_CODE=$(curl -s -o "$WORK/verify.json" -w '%{http_code}' -m 300 "${AUTH_OK[@]}" -F "file=@$1" "$FRONTEND/api/verify")
 }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/medseal-e2e.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
@@ -81,7 +76,6 @@ trap 'rm -rf "$WORK"' EXIT
 E2E_USER=${MEDSEAL_E2E_USER:-}
 E2E_PASS=${MEDSEAL_E2E_PASSWORD:-}
 E2E_TOTP_SECRET=${MEDSEAL_E2E_TOTP_SECRET:-}
-DEVICE_TOKEN=${MEDSEAL_DEVICE_TOKEN:-$(env_local MEDSEAL_DEVICE_TOKEN)}
 JAR="$WORK/cookies"
 AUTH_OK=(-b "$JAR" -H "Origin: $FRONTEND")
 AUTH_BAD=(-H "Cookie: medseal_session=not-a-session" -H "Origin: $FRONTEND")
@@ -108,11 +102,6 @@ if [ -n "$E2E_USER" ] && [ -n "$E2E_PASS" ]; then
   pass "sign-in account given (MEDSEAL_E2E_USER)"
 else
   fail "MEDSEAL_E2E_USER / MEDSEAL_E2E_PASSWORD (+ MEDSEAL_E2E_TOTP_SECRET for an admin) are not set"
-fi
-if [ -n "$DEVICE_TOKEN" ]; then
-  pass "gateway device token found in $(basename "$ENV_LOCAL")"
-else
-  fail "MEDSEAL_DEVICE_TOKEN is not set (and not found in $ENV_LOCAL) - mint one with scripts.create_demo_device.py"
 fi
 if [ -f "$SAMPLES/$SAMPLE" ]; then pass "sample $SAMPLE present"; else
   fail "sample $SAMPLES/$SAMPLE missing - run python -m scripts.fetch_samples"
@@ -310,12 +299,12 @@ check "conditions include clinical_validation_required" "True" "$HAS_CLINICAL"
 curl -s -o "$WORK/pv.json" -m 30 "$BACKEND/passport/$PASSPORT_ID/verify"
 check "GET $BACKEND/passport/$PASSPORT_ID/verify -> valid" "True" "$(jget "$WORK/pv.json" "d.get('valid')")"
 check "fingerprint matches the issued passport" "$(jget "$WORK/p1.json" "d.get('fingerprint')")" "$(jget "$WORK/pv.json" "d.get('fingerprint')")"
-for LANG in uz ru; do
+for LANG in uz ru en; do
   PDF_CODE=$(curl -s -o "$WORK/passport-$LANG.pdf" -w '%{http_code}' -m 60 \
-    "$BACKEND/passport/$PASSPORT_ID/pdf?lang=$LANG")
-  check "GET $BACKEND/passport/$PASSPORT_ID/pdf?lang=$LANG" "200" "$PDF_CODE"
+    "${AUTH_OK[@]}" "$FRONTEND/api/passport/$PASSPORT_ID/pdf?lang=$LANG")
+  check "GET $FRONTEND/api/passport/$PASSPORT_ID/pdf?lang=$LANG" "200" "$PDF_CODE"
   check "  $LANG content-type" "application/pdf" \
-    "$(curl -s -o /dev/null -w '%{content_type}' -m 60 "$BACKEND/passport/$PASSPORT_ID/pdf?lang=$LANG")"
+    "$(curl -s -o /dev/null -w '%{content_type}' -m 60 "${AUTH_OK[@]}" "$FRONTEND/api/passport/$PASSPORT_ID/pdf?lang=$LANG")"
   SIZE=$(wc -c < "$WORK/passport-$LANG.pdf" | tr -d ' ')
   if [ "$SIZE" -gt 1000 ]; then pass "  $LANG PDF is not empty ($SIZE bytes)"; else fail "  $LANG PDF is empty ($SIZE bytes)"; fi
   if head -c 5 "$WORK/passport-$LANG.pdf" | grep -q '%PDF-'; then pass "  $LANG file starts with %PDF-"; else
@@ -347,8 +336,8 @@ else
 fi
 check "GET $BACKEND/seal/$SEAL_ID/file with no token" "401" "$(code "$BACKEND/seal/$SEAL_ID/file")"
 check "GET $BACKEND/seals with no token" "401" "$(code "$BACKEND/seals")"
-check "GET $BACKEND/seal/$SEAL_ID/file with the device token" "200" \
-  "$(code -H "Authorization: Bearer $DEVICE_TOKEN" "$BACKEND/seal/$SEAL_ID/file")"
+check "GET web seal with the operator session" "200" \
+  "$(code "${AUTH_OK[@]}" "$FRONTEND/api/seal/$SEAL_ID/file")"
 
 # ---------------------------------------------------------------- verdict
 printf '\n\033[1m== Result\033[0m\n'

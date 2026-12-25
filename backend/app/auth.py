@@ -262,3 +262,20 @@ def require_device(
     if device.revoked:
         raise _deny(session, request, f"device:{device.name}", 403, "Device is revoked")
     return device
+
+
+def read_scope(request: Request, authorization: str | None = Header(default=None),
+               session: Session = Depends(get_session)) -> str | None:
+    """Optional personal session for otherwise public resources. Empty means public only."""
+    if not authorization:
+        return ""
+    token = _bearer(authorization)
+    if not settings.production and _token_matches(token, settings.admin_token):
+        return None
+    found = _session_user(session, request, token)
+    if not found:
+        return ""
+    user = found[0]
+    if user.role == "admin":
+        return None
+    return user.hospital if user.hospital.strip() else ""

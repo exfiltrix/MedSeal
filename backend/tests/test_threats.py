@@ -18,6 +18,13 @@ from tests.conftest import admin_headers, xray_png
 from tests.test_api import seal, verify
 
 THREAT_TESTS = {
+    "T13": ["test_tenants::test_inbox_boundary", "test_tenants::test_organisation_details_require_matching_access",
+            "test_device_scope::test_device_sees_own_seals_only"],
+    "T14": ["test_tenants::test_web_device_and_ownership", "test_tenants::test_mapped_folders"],
+    "T15": ["test_parallel_start::test_parallel_start", "test_proxy_ip::test_forwarded_ip_audit_and_limits"],
+    "T16": ["test_anchor::test_resume_after_chain_accepts_batch", "test_anchor::test_competing_anchor_processes"],
+    "T17": ["test_keys::test_anchor_hsm_signs_ethereum_transactions",
+            "test_hardening::test_production_rejects_local_anchor_secret"],
     "T1": ["test_seal_core::test_fake_nodule_is_localised",
            "test_api::test_display_chunk_added_after_sealing_is_tampering",
            "test_api::test_icc_profile_swapped_after_sealing_is_tampering"],
@@ -66,7 +73,7 @@ def test_t6_replay_shows_original_date_and_device(client, device):
     body, sealed = seal(client, device, xray_png(seed=60))
     again, _ = seal(client, device, sealed)  # re-sealing the same image cannot give it a new date
     assert again["seal_id"] == body["seal_id"] and again["created_at"] == body["created_at"]
-    result = verify(client, sealed)
+    result = verify(client, sealed, headers=admin_headers())
     assert result["sealed_at"] == body["created_at"]
     assert result["device"] == device["name"]
 
