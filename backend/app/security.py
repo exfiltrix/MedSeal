@@ -11,6 +11,7 @@ from collections import defaultdict, deque
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.audit import client_ip
 from app.config import settings
 
 # The API only returns JSON, images and PDFs — nothing in it ever needs to run a script or be framed.
@@ -71,7 +72,7 @@ def install(app: FastAPI) -> None:
     @app.middleware("http")
     async def harden(request: Request, call_next):
         if request.method == "POST" or _expensive_get(request):
-            ip = request.client.host if request.client else "unknown"
+            ip = client_ip(request) or "unknown"
             wait = _too_many(ip, request.url.path)
             if wait is not None:
                 response = JSONResponse({"detail": "Too many requests, slow down"}, status_code=429,

@@ -54,6 +54,9 @@ class Settings:
     # Checked from the header, before any pixel is decoded. 64 Mpx = 8000x8000, far above any X-ray/CT.
     max_pixels: int = int(os.environ.get("MEDSEAL_MAX_PIXELS", str(64_000_000)))
     # POST requests per client IP per minute (T11); 0 = off. Uploads are the expensive part of the API.
+    trusted_proxies: tuple[str, ...] = tuple(
+        x.strip() for x in os.environ.get("MEDSEAL_TRUSTED_PROXIES", "").split(",") if x.strip()
+    )
     rate_limit_per_min: int = int(os.environ.get("MEDSEAL_RATE_LIMIT", "120"))
     # Public/synthetic images (scripts/fetch_*.py). Crash test reads data/nih/normal, then data/samples.
     data_dir: Path = _path("MEDSEAL_DATA_DIR", BACKEND_DIR.parent / "data")

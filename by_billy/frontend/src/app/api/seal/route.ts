@@ -8,5 +8,5 @@ export async function POST(req: NextRequest) {
   if (!Number.isSafeInteger(size) || size <= 0 || size > 50 * 1024 * 1024) {
     return NextResponse.json({ detail: "File is too large" }, { status: 413 });
   }
-  return forward("/seal", gate.token, { method: "POST", body: await req.formData() });
+  return forward(req, "/seal", gate.token, { method: "POST", body: await req.formData() });
 }

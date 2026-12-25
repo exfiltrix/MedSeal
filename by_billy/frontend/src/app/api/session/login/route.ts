@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BACKEND_URL, SESSION_COOKIE, cookieOptions, isCrossSite } from "@/lib/session";
+import { BACKEND_URL, SESSION_COOKIE, cookieOptions, isCrossSite, clientHeaders } from "@/lib/session";
 
 // Sign-in: the backend checks password (+ TOTP for admins) and returns a session token, which goes
 // straight into an httpOnly cookie — the page's JavaScript never sees it.
@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
     headers: {
       "Content-Type": "application/json",
       // the backend's per-IP limits and audit see the real client, not this server
-      "X-Forwarded-For": req.headers.get("x-forwarded-for") ?? "",
+      ...clientHeaders(req),
     },
     body: await req.text(),
     cache: "no-store",

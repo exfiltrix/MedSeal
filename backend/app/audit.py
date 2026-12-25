@@ -8,6 +8,8 @@ would make concurrent actions race for the chain head, and the audit trail must 
 action it records fail. Limits, as for the ledger without its anchors: an insider who rewrites
 the whole chain consistently, or deletes the newest rows, is not caught by the chain alone.
 """
+from ipaddress import ip_address
+
 import hashlib
 import json
 import logging
@@ -17,6 +19,7 @@ from fastapi import Request
 from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import AuditEvent, iso_utc
 
 log_ = logging.getLogger(__name__)
@@ -26,7 +29,18 @@ _link_lock = threading.Lock()
 
 
 def client_ip(request: Request | None) -> str | None:
-    return request.client.host if request is not None and request.client else None
+    if request is None or not request.client:
+        return None
+    peer = request.client.host
+    if peer in settings.trusted_proxies:
+        # The edge replaces XFF. Reject ambiguous chains, duplicate headers and IPv6 zone IDs.
+        values = request.headers.getlist("x-forwarded-for")
+        if len(values) == 1 and "%" not in values[0]:
+            try:
+                return str(ip_address(values[0].strip()))
+            except ValueError:
+                pass
+    return peer
 
 
 def log(session: Session, action: str, actor: str, target: str = "", result: str = "",

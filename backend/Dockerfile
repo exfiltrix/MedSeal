@@ -34,6 +34,5 @@ ENV HOME=/data/home \
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
   CMD python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=4).status == 200 else 1)"
-# --proxy-headers trusts X-Forwarded-For (real client IP for rate limits and the audit log): the API
-# is reachable only from the reverse proxy on the internal network (deploy/docker-compose.prod.yml).
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Let app.audit.client_ip inspect the actual socket peer before trusting a forwarded address.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--no-proxy-headers", "--no-access-log"]

@@ -52,11 +52,19 @@ export function sessionGate(req: NextRequest): Gate {
   return { ok: true, token };
 }
 
-export async function forward(path: string, token: string, init: RequestInit = {}): Promise<NextResponse> {
+// Enable only behind the private reverse proxy that overwrites the incoming header.
+export function clientHeaders(req: NextRequest): Record<string, string> {
+  const ip = req.headers.get("x-forwarded-for");
+  return process.env.MEDSEAL_BEHIND_PROXY === "1" && ip && !ip.includes(",")
+    ? { "X-Forwarded-For": ip }
+    : {};
+}
+
+export async function forward(req: NextRequest, path: string, token: string, init: RequestInit = {}): Promise<NextResponse> {
   const res = await fetch(`${BACKEND_URL}${path}`, {
     cache: "no-store",
     ...init,
-    headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    headers: { ...init.headers, ...clientHeaders(req), Authorization: `Bearer ${token}` },
   });
   const contentType = res.headers.get("content-type") ?? "application/json";
   if (!contentType.includes("application/json")) {
@@ -75,5 +83,5 @@ export async function forward(path: string, token: string, init: RequestInit = {
 export async function proxyAsUser(req: NextRequest, path: string, init: RequestInit = {}): Promise<NextResponse> {
   const gate = sessionGate(req);
   if (!gate.ok) return gate.response;
-  return forward(path, gate.token, init);
+  return forward(req, path, gate.token, init);
 }
