@@ -14,10 +14,11 @@ database was rewritten, so it overrides a locally clean result: forged / blockch
 import json
 import time
 
+import numpy as np
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.ai import hooks
+from app.ai import hooks, studies
 from app.anchor import service as anchoring
 from app.config import settings
 from app.imaging import (
@@ -36,7 +37,7 @@ from app.verify.preview import render_preview
 DOCTOR_NOTE = "Final decision is made by the doctor."
 
 
-def _analysis(result: dict, display) -> dict | None:
+def _analysis(result: dict, read) -> dict | None:
     """AI reading only for a trusted image: authentic seal and a shield that saw no attack."""
     if not settings.ai_enabled:
         return None
@@ -48,7 +49,7 @@ def _analysis(result: dict, display) -> dict | None:
         return analysis.blocked("shield_unavailable")
     if result["shield"]["attack_suspected"]:
         return analysis.blocked("attack_suspected")
-    return hooks.run_analysis(display)
+    return read()
 
 
 def _check_row(session: Session, row) -> tuple[Device | None, str | None, str | None]:
@@ -126,7 +127,9 @@ def _patient_check(image: LoadedImage, row) -> tuple[str, str | None]:
     return "mismatch", "patient_mismatch"
 
 
-def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous", ip: str | None = None) -> dict:
+def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous", ip: str | None = None,
+                  study: str = studies.CHEST_XRAY) -> dict:
+    """`study` only picks the AI model; the seal verdict never depends on it."""
     t0 = time.perf_counter()
     row = ledger.find_by_uid(session, image.uid) if image.uid else None
     matched_by: str | None = "uid" if row is not None else None
@@ -189,14 +192,21 @@ def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous"
 
     result["verify_ms"] = round((time.perf_counter() - t0) * 1000, 2)
     display = display_pixels(image)
-    result["preview_png"] = render_preview(display, result["changed_tiles"], result["tile"] or 0)
+    # Endoscopy and colour ultrasound are read in colour; the AI for X-rays still gets the grey view.
+    colour = image.kind == "png" and image.px.dtype == np.uint8 and image.px.ndim == 3 and image.px.shape[2] == 3
+    result["preview_png"] = render_preview(image.px if colour else display, result["changed_tiles"], result["tile"] or 0)
 
-    applicable = ai_applicable(image)
-    if applicable:
+    result["study"] = study
+    if study != studies.CHEST_XRAY and studies.applicable(studies.STUDIES[study], image):
+        # The detective was trained on X-rays only, so it has nothing to say here.
+        result["detective"] = None
+        result["shield"], reading = hooks.run_study(study, image)
+        result["analysis"] = _analysis(result, lambda: reading)
+    elif study == studies.CHEST_XRAY and ai_applicable(image):
         if result["status"] == "unsigned":
             result["detective"] = hooks.run_detective(display)
         result["shield"] = hooks.run_shield(display)
-        result["analysis"] = _analysis(result, display)
+        result["analysis"] = _analysis(result, lambda: hooks.run_analysis(display))
     else:
         result["detective"] = None
         result["shield"] = None

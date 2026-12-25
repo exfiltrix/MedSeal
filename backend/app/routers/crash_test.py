@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import jobs
+from app.ai import studies
 from app.auth import require_admin
 from app.db import get_session
 from app.models import AIModel, CrashTest, iso_utc
@@ -29,9 +30,14 @@ BUILTIN_MODEL = {
 
 
 def seed_models(session: Session) -> None:
-    if session.scalar(select(AIModel).where(AIModel.version == BUILTIN_MODEL["version"])) is None:
-        session.add(AIModel(**BUILTIN_MODEL))
-        session.commit()
+    research = [{"name": s.name, "version": s.version, "source": s.source, "intended_use": s.intended_use}
+                for s in studies.STUDIES.values()]
+    known = set(session.scalars(select(AIModel.version)))
+    for m in (BUILTIN_MODEL, *research):  # the X-ray model stays first: it is the site's default
+        if m["version"] not in known:
+            session.add(AIModel(**m))
+            session.flush()
+    session.commit()
 
 
 def model_json(m: AIModel) -> dict:
@@ -55,8 +61,11 @@ def start_crash_test(body: CrashTestIn, session: Session = Depends(get_session))
     m = session.get(AIModel, body.model_id)
     if m is None:
         raise HTTPException(404, "Model not found")
-    if m.version != BUILTIN_MODEL["version"]:
-        raise HTTPException(400, "Only the built-in DenseNet can be crash-tested")
+    study = studies.BY_VERSION.get(m.version)
+    if study is None and m.version != BUILTIN_MODEL["version"]:
+        raise HTTPException(400, "Only the built-in models can be crash-tested")
+    if study is not None and not (study.weights_path.exists() and study.metrics_path.exists()):
+        raise HTTPException(503, f"{study.name} is not trained here: python -m scripts.train_research {study.key}")
     if any(not 0 < e <= 16 for e in body.eps):
         raise HTTPException(422, "eps must be in (0, 16] pixel units")
     try:
@@ -64,7 +73,8 @@ def start_crash_test(body: CrashTestIn, session: Session = Depends(get_session))
     except ImportError as e:
         raise HTTPException(503, f"AI modules are not installed: {e}") from e
     try:
-        job_id = jobs.enqueue(session, m.id, {"n_images": body.n_images, "eps": body.eps, "method": body.method})
+        job_id = jobs.enqueue(session, m.id, {"n_images": body.n_images, "eps": body.eps, "method": body.method,
+                                              "study": study.key if study else studies.CHEST_XRAY})
     except jobs.Busy:
         raise HTTPException(409, "A crash test is already running") from None
     return {"job_id": job_id}

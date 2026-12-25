@@ -32,6 +32,11 @@ export default function AnalysisCard({ analysis }: { analysis: Analysis | null |
     );
   }
 
+  // Research models miss cases, so "nothing found" must never read as "all good".
+  const quality = analysis.quality;
+  const advice = quality && analysis.risk === "none" ? d.noneResearch : d.risk[analysis.risk];
+  const riskClass = quality && analysis.risk === "none" ? "border-border bg-slate-50 text-foreground" : RISK_CLASS[analysis.risk];
+
   return (
     <Card>
       <div className="flex items-center justify-between gap-2">
@@ -41,15 +46,15 @@ export default function AnalysisCard({ analysis }: { analysis: Analysis | null |
         </span>
       </div>
 
-      <div role="status" className={`mt-3 rounded-xl border px-4 py-3 ${RISK_CLASS[analysis.risk]}`}>
+      <div role="status" className={`mt-3 rounded-xl border px-4 py-3 ${riskClass}`}>
         <p className="text-xs font-medium opacity-80">{t(d.riskTitle)}</p>
-        <p className="mt-0.5 text-base font-semibold">{t(d.risk[analysis.risk].title)}</p>
-        <p className="mt-1 text-sm">{t(d.risk[analysis.risk].text)}</p>
+        <p className="mt-0.5 text-base font-semibold">{t(advice.title)}</p>
+        <p className="mt-1 text-sm">{t(advice.text)}</p>
       </div>
 
       <p className="mt-4 text-xs font-medium text-muted">{t(d.findingsTitle)}</p>
       {analysis.findings.length === 0 ? (
-        <p className="mt-1 font-semibold text-ok">{t(d.noFindings)}</p>
+        <p className={`mt-1 font-semibold ${quality ? "" : "text-ok"}`}>{t(d.noFindings)}</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {analysis.findings.map((f) => (
@@ -83,7 +88,22 @@ export default function AnalysisCard({ analysis }: { analysis: Analysis | null |
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-muted">{t(d.experimental)}</p>
+      {quality && (
+        <div className="mt-4 text-xs text-muted">
+          <p className="font-medium">
+            {t(d.qualityTitle)} ({quality.n_test} {t(d.testImages)})
+          </p>
+          <ul className="mt-1 space-y-0.5">
+            {Object.entries(quality.findings).map(([finding, q]) => (
+              <li key={finding}>
+                {name(finding)}: {t(d.sensitivity)} {Math.round(q.sensitivity * 100)}%, {t(d.specificity)}{" "}
+                {Math.round(q.specificity * 100)}%
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">{t(quality ? d.experimentalResearch : d.experimental)}</p>
     </Card>
   );
 }

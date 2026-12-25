@@ -1,0 +1,144 @@
+{
+  "model": "ResNet18 (ImageNet init), 224x224",
+  "trained_on": "CHB-MIT Scalp EEG, 8 s windows (CC BY 4.0 / ODC-By)",
+  "split": "by patient, 13/3/7 patients in train/validation/test",
+  "n_train": 2493,
+  "n_validation": 390,
+  "operating_points": {
+    "Seizure activity": 0.2466
+  },
+  "test": {
+    "n": 1413,
+    "findings": {
+      "Seizure activity": {
+        "auc": 0.809,
+        "n_sick": 471,
+        "n_healthy": 942,
+        "sensitivity": 0.622,
+        "sensitivity_ci": [
+          0.577,
+          0.666
+        ],
+        "specificity": 0.889,
+        "specificity_ci": [
+          0.867,
+          0.908
+        ]
+      }
+    }
+  },
+  "shield": {
+    "method": "max over squeezers (median3, median2, bits5) of the L1 distance of this model's logits, each divided by its median on clean validation images",
+    "squeezers": [
+      "median3",
+      "median2",
+      "bits5"
+    ],
+    "scales": {
+      "median3": 1.5144,
+      "median2": 1.2058,
+      "bits5": 0.0291
+    },
+    "threshold": 5.737,
+    "percentile": 99,
+    "dataset": "CHB-MIT Scalp EEG, 8 s windows (CC BY 4.0 / ODC-By), held-out test images",
+    "n_calibration": 390,
+    "n_held_out": 1413,
+    "false_positive_count": 13,
+    "false_positive_rate": 0.009,
+    "detection_rate": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 43,
+          "detected_count": 43,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 40,
+          "detected_count": 36,
+          "detected": 0.9
+        },
+        "2": {
+          "attacks_that_fooled_model": 38,
+          "detected_count": 22,
+          "detected": 0.579
+        },
+        "4": {
+          "attacks_that_fooled_model": 31,
+          "detected_count": 11,
+          "detected": 0.355
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        }
+      }
+    },
+    "detection_rate_reverse": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 38,
+          "detected_count": 38,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 39,
+          "detected_count": 37,
+          "detected": 0.949
+        },
+        "2": {
+          "attacks_that_fooled_model": 40,
+          "detected_count": 36,
+          "detected": 0.9
+        },
+        "4": {
+          "attacks_that_fooled_model": 39,
+          "detected_count": 16,
+          "detected": 0.41
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 59,
+          "detected_count": 59,
+          "detected": 1.0
+        },
+        "1": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        }
+      }
+    },
+    "adaptive_attack_tested": false
+  },
+  "created_at": "2026-12-25T11:08:28Z"
+}

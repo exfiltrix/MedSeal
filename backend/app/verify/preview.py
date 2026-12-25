@@ -20,9 +20,16 @@ def to_uint8(px: np.ndarray) -> np.ndarray:
     return np.clip((px.astype(np.float64) - lo) * 255.0 / (hi - lo), 0, 255).astype(np.uint8)
 
 
+def png_b64(img: np.ndarray) -> str:
+    """uint8 image (grey or RGB) as it is, base64 PNG."""
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, "PNG", optimize=True)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def render_preview(px: np.ndarray, changed: list[tuple[int, int]] = (), tile: int = 0) -> str:
-    """Base64 PNG, longest side at most MAX_SIDE px."""
-    img = Image.fromarray(to_uint8(px), "L").convert("RGB")
+    """Base64 PNG, longest side at most MAX_SIDE px. `px` is grey (H, W) or 8-bit RGB (H, W, 3)."""
+    img = Image.fromarray(to_uint8(px)).convert("RGB")
     scale = min(1.0, MAX_SIDE / max(img.size))
     if scale < 1.0:
         img = img.resize((round(img.width * scale), round(img.height * scale)), Image.Resampling.LANCZOS)

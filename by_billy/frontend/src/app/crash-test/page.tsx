@@ -12,6 +12,8 @@ import type { AiModel, AttackMethod, CrashTestJob } from "@/lib/types";
 import { CrashTestIcon } from "@/components/icons";
 
 const d = dictionary.crash;
+const findingName = (p = "Pneumonia") =>
+  dictionary.verify.analysis.pathology[p] ?? { uz: p, ru: p, en: p };
 // eps 0.5 dropped: it took half the run time and is not part of the score or the passport protocol.
 const EPS = [1, 2, 4];
 // P1-04: the passport protocol requires >=50 images, so smaller demo-only counts are gone —
@@ -175,7 +177,7 @@ export default function CrashTestPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={pngSrc(x.src)} alt={x.label} className="aspect-square w-full rounded-xl bg-black object-contain" />
                     <p className="mt-2 text-xs text-muted">{x.label}</p>
-                    <p className="text-xs text-muted">{t(d.pneumonia)}</p>
+                    <p className="text-xs text-muted">{t(d.probability)}: {t(findingName(job.pathology))}</p>
                     <p className={`text-2xl font-semibold ${i === 1 ? "text-danger" : ""}`}>
                       {Math.round(x.score * 100)}%
                     </p>

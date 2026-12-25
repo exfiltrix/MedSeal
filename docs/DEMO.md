@@ -1,5 +1,11 @@
 # MedSeal — demo script (≈ 3 minutes)
 
+## Demo kit
+`cd backend && .venv/bin/python -m scripts.make_demo_kit` builds every file used below in `data/demo_kit` and checks each verdict.
+Run it on the stage laptop, against the database used on stage. File names start with the step number; `3b_command.txt` holds the ready command.
+After each 3b rehearsal: `--insider` makes a fresh pair **before** the rewrite only; once a rewrite has run, the local ledger check stays red, so restore the database copy made before the rehearsal.
+Order matters: issue the passport (step 4) **before** step 3b, otherwise it reports a broken ledger.
+
 ## 0. Hook (20 s)
 "A healthy person was told they have cancer — because of one fake image. In 2026 the journal *Radiology* showed: when not warned, only 41% of radiologists noticed AI-generated X-rays."
 
@@ -22,6 +28,10 @@ purpose; the colour (green vs amber) is what the jury should read, not the word.
 ## 3. Attack on the AI (40 s)
 Open `/crash-test` → before/after: healthy X-ray, AI says ~8% pneumonia → after invisible noise ~93%.
 Show the shield on `/verify`: "Yashirin hujum aniqlandi".
+
+### Other study types (optional, 20 s)
+`/verify` → pick "Koʻkrak UTT", "Endoskopiya" or "EEG" → upload `4_*.png`: seal verdict, finding, specialist, measured accuracy.
+Say: "The seal works for any image. The AI models for these studies are research prototypes with their accuracy shown."
 
 ## 3b. Even we can't cheat (30 s)
 Before the demo (local chain, no internet needed): run `./demo.sh` in the repo root instead of the usual backend command —

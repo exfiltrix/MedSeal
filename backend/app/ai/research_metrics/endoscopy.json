@@ -1,0 +1,176 @@
+{
+  "model": "ResNet18 (ImageNet init), 224x224",
+  "trained_on": "HyperKvasir labelled images (CC BY 4.0)",
+  "split": "random split by image (no patient IDs published)",
+  "n_train": 1132,
+  "n_validation": 284,
+  "operating_points": {
+    "Polyp": 0.0299,
+    "Esophagitis": 0.02,
+    "Ulcerative colitis": 0.0329
+  },
+  "test": {
+    "n": 474,
+    "findings": {
+      "Polyp": {
+        "auc": 0.999,
+        "n_sick": 102,
+        "n_healthy": 372,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+          0.964,
+          1.0
+        ],
+        "specificity": 0.919,
+        "specificity_ci": [
+          0.887,
+          0.945
+        ]
+      },
+      "Esophagitis": {
+        "auc": 0.964,
+        "n_sick": 34,
+        "n_healthy": 440,
+        "sensitivity": 0.941,
+        "sensitivity_ci": [
+          0.803,
+          0.993
+        ],
+        "specificity": 0.909,
+        "specificity_ci": [
+          0.878,
+          0.934
+        ]
+      },
+      "Ulcerative colitis": {
+        "auc": 0.996,
+        "n_sick": 43,
+        "n_healthy": 431,
+        "sensitivity": 1.0,
+        "sensitivity_ci": [
+          0.918,
+          1.0
+        ],
+        "specificity": 0.896,
+        "specificity_ci": [
+          0.863,
+          0.923
+        ]
+      }
+    }
+  },
+  "shield": {
+    "method": "max over squeezers (median3, median2, bits5) of the L1 distance of this model's logits, each divided by its median on clean validation images",
+    "squeezers": [
+      "median3",
+      "median2",
+      "bits5"
+    ],
+    "scales": {
+      "median3": 1.4681,
+      "median2": 1.17,
+      "bits5": 0.5985
+    },
+    "threshold": 5.395,
+    "percentile": 99,
+    "dataset": "HyperKvasir labelled images (CC BY 4.0), held-out test images",
+    "n_calibration": 284,
+    "n_held_out": 474,
+    "false_positive_count": 4,
+    "false_positive_rate": 0.008,
+    "detection_rate": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 50,
+          "detected_count": 28,
+          "detected": 0.56
+        },
+        "1": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 35,
+          "detected": 0.583
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 18,
+          "detected": 0.3
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 5,
+          "detected": 0.083
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 59,
+          "detected": 0.983
+        },
+        "1": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        }
+      }
+    },
+    "detection_rate_reverse": {
+      "fgsm": {
+        "0.5": {
+          "attacks_that_fooled_model": 13,
+          "detected_count": 3,
+          "detected": 0.231
+        },
+        "1": {
+          "attacks_that_fooled_model": 19,
+          "detected_count": 4,
+          "detected": 0.211
+        },
+        "2": {
+          "attacks_that_fooled_model": 31,
+          "detected_count": 6,
+          "detected": 0.194
+        },
+        "4": {
+          "attacks_that_fooled_model": 40,
+          "detected_count": 4,
+          "detected": 0.1
+        }
+      },
+      "pgd": {
+        "0.5": {
+          "attacks_that_fooled_model": 23,
+          "detected_count": 22,
+          "detected": 0.957
+        },
+        "1": {
+          "attacks_that_fooled_model": 55,
+          "detected_count": 55,
+          "detected": 1.0
+        },
+        "2": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        },
+        "4": {
+          "attacks_that_fooled_model": 60,
+          "detected_count": 60,
+          "detected": 1.0
+        }
+      }
+    },
+    "adaptive_attack_tested": false
+  },
+  "created_at": "2026-12-25T11:00:50Z"
+}

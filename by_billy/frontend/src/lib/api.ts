@@ -15,6 +15,7 @@ import type {
   PassportSummary,
   SealResponse,
   Stats,
+  Study,
   VerifyResponse,
 } from "./types";
 import { mockApi } from "./mock";
@@ -147,9 +148,10 @@ const realApi = {
     return viaProxy<SealResponse>("/api/seal", { method: "POST", body: form });
   },
 
-  verify: (file: File) => {
+  verify: (file: File, study: Study = "chest_xray") => {
     const form = new FormData();
     form.append("file", file);
+    form.append("study", study);
     return post<VerifyResponse>("/verify", form);
   },
 

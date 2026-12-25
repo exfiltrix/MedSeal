@@ -56,6 +56,29 @@ def run_analysis(px: np.ndarray) -> dict | None:
         return None
 
 
+def run_study(study: str, image) -> tuple[dict | None, dict | None]:
+    """(shield, reading) of a non-X-ray study type (app/ai/studies.py); (None, None) while the AI is
+    off or the model is not trained on this machine. The caller gates the reading on the seal."""
+    if not settings.ai_enabled:
+        return None, None
+    try:
+        from app.ai import analysis, research, studies
+    except ImportError:
+        return None, None
+    s = studies.STUDIES[study]
+    if not research.available(s):
+        log.warning("%s is not trained: run python -m scripts.train_research %s", s.name, s.key)
+        return None, None
+    try:
+        result = research.check(s, image)
+        reading = analysis.read(result["scores"], s.specialty, s.urgent,
+                                studies.FINDING_THRESHOLD, studies.HIGH_RISK_THRESHOLD)
+        return result["shield"], reading | {"quality": studies.quality(s)}
+    except Exception:  # the seal verdict must not be lost because the AI block failed
+        log.exception("%s failed", s.key)
+        return None, None
+
+
 def run_shield(px: np.ndarray) -> dict | None:
     if not settings.ai_enabled:
         return None

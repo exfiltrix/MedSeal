@@ -195,6 +195,11 @@ cd backend
 `scripts.train_detective` takes roughly 20 minutes on a laptop CPU and writes
 `weights/detective.pt` (gitignored) plus `app/ai/detective_metrics.json` (committed).
 
+Ultrasound, endoscopy and EEG models: put the three public files named at the top of
+`backend/scripts/train_research.py` into `data/research`, then run
+`.venv/bin/python -m scripts.train_research breast_ultrasound` (also `endoscopy`, `eeg`; 5–10 min each). Without the
+weights `/verify` still gives the seal verdict and only leaves out the AI reading.
+
 `scripts.calibrate_shield` and `scripts.train_detective` are only needed to **re-measure**: the
 shield threshold and the detective's measured quality already ship with the repository, so a
 normal demo run needs neither.
