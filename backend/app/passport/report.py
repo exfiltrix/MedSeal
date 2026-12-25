@@ -128,7 +128,7 @@ def shield_block() -> dict:
         "bypassable": adaptive_rate is not None and adaptive_rate >= ADAPTIVE_MAX_SILENT,
         "calibrated_on": c["dataset"],
         # AI-01 (decided): the rule stays on point estimates. With the current calibration sample
-        # (29/29 PGD detections, 4/450 false alarms) the 95% Clopper-Pearson interval does not yet
+        # (27/30 worst-direction PGD detections, 4/1250 false alarms) the 95% Clopper-Pearson interval does not yet
         # establish these thresholds on its own (see ARCHITECTURE.md) — the bounds are computed and
         # shown next to the point estimates instead of gating `compatible`.
         "compatible": (pgd1 or 0) >= SHIELD_MIN_DETECTION and c["false_positive_rate"] <= SHIELD_MAX_FALSE_ALARMS,

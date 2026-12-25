@@ -1,7 +1,7 @@
 # MedSeal — architecture
 
 ```
-Scanner ──► [Gateway: seal] ──► PACS / storage
+Scanner ──► [Gateway: seal] ──► sealed file storage
                                      │
 Doctor / AI ◄── [Verify + Shield] ◄──┘
                      │ unsigned
@@ -10,7 +10,7 @@ Doctor / AI ◄── [Verify + Shield] ◄──┘
 AI model ──► [Crash test] ──► [Passport]
 ```
 
-In the demo the web page `/seal` plays the role of the gateway. In a real hospital the gateway is a small box next to the scanner — say this in the pitch.
+The website uses an operator session. The API selects a certified device at that hospital. The folder gateway uses mapped directories. A physical scanner installation would require a separate integration.
 
 ## 1. Seal (deterministic crypto — no AI)
 
@@ -59,22 +59,29 @@ Output: one score per pathology in `model.pathologies` (use "Pneumonia" for the 
 - FGSM targeted: `x_adv = x + eps * sign(∇x score["Pneumonia"])`, clamp to valid range.
 - PGD: 10 steps of FGSM with step `eps/4`, projected to the eps-ball.
 - eps grid in pixel units of 0–255: `[0.5, 1, 2, 4]` → multiply by `2048/255` in normalised units.
-- On N healthy images: flip = score crosses the model's threshold. Report flip rate per eps and PSNR (to show the noise is invisible).
-- Robustness score: `10 × (1 − flip_rate at eps=1)`, rounded to 1 decimal. Explain the formula in the passport.
+- Measure the fraction of decisions that change, separately in each direction. Score = `10 × (1 − worst flip rate at ε=1)`. A passport requires PGD, ε=1, ≥50 forward and ≥20 reverse examples on the built-in DenseNet121.
 
-### Shield (`ai/shield.py`) — feature squeezing, no training needed
-- Work on the 224×224 8-bit picture the model sees (the attack lives at that scale). Squeeze it with a 3×3 median filter.
-- `d = Σ over pathologies |logit(original) − logit(squeezed)|` — raw logits, not the `op_threshs`-calibrated scores (calibration stretches small changes near each threshold, so clean images looked as unstable as attacked ones). 5-bit depth reduction was tried and caught fewer attacks.
-- Threshold = 99th percentile of `d` on clean **adult** X-rays (NIH ChestX-ray14 subset, `scripts/calibrate_shield.py` → `app/ai/shield_calibration.json`, committed). 95th gave 8% false alarms. Calibrating on the paediatric Kermany set does not transfer: the model is out of domain there and `d` on clean images is ~4× larger.
-- Measured on held-out NIH images: false alarms 0.9%; PGD caught 100% at eps ≥ 1 px, FGSM 62% / 87% / 100% at eps 1 / 2 / 4. Weak attacks (eps 0.5, which rarely fool the model on adult images) slip through — say so honestly.
-- **Shield `compatible` rule uses point estimates, not confidence-interval bounds (AI-01, decided).** `passport/report.shield_block()` computes exact 95% Clopper–Pearson intervals for the PGD-eps-1 detection rate and the false-positive rate (`app/ai/statistics.py`, stdlib only) and returns them in `confidence_intervals`, shown next to the point estimates in the passport UI and PDF, labelled "95% confidence interval", together with `adaptive_attack_tested: false`. The pass/fail rule itself (`compatible = detection ≥ 0.9 and FPR ≤ 0.02`) still reads the point estimates. With the current calibration sample (29/29 PGD detections at eps 1, 4/450 false alarms) the interval's lower detection bound is 0.881 and the interval's upper FPR bound is 0.023 — neither alone clears the 0.9 / 0.02 thresholds, so switching the rule to interval bounds would flip the demo passport from `allowed_with_conditions` to `not_allowed` on this sample size alone, not because the shield got worse. A larger calibration set (more held-out clean images and more successful attacks at eps 1) is required before the rule can safely move to interval bounds; until then the intervals are informational, and `tests/test_passport.py::test_shield_compatible_uses_point_estimates_not_interval_bounds` pins this behaviour.
+### Shield v2 (`ai/shield.py`)
+
+For chest X-rays the model receives 224×224 pixels. Compare the original DenseNet logits with each filtered version (3×3 median, 2×2 median, 5-bit quantisation). Divide the L1 distances by 4.0786, 2.8016 and 12.4374 respectively. An alert means their maximum exceeds **2.928**, the 99th percentile on 1,250 NIH images. The frozen calibration and attack counts are in `app/ai/shield_calibration.json`.
+
+| Evaluation at ε=1 | Add a finding | Hide a finding |
+|---|---|---|
+| PGD detected among successful flips | 29/29 | 27/30 |
+| FGSM detected among successful flips | 17/21 | 0/27 |
+| Adaptive attack, silent successes among all attempts | 19/30 | 27/30 |
+
+The passport uses the worse direction and reports uncertainty. `compatible` uses point estimates of PGD detection ≥90% and false alarms ≤2% on the calibration distribution. The adaptive test optimised against both model and shield. Its worst silent success rate was 90%. A positive compatibility flag does not establish clinical safety.
+
+### Resolution check (25 December 2026)
+
+- Held-out NIH at 300 px, **4/1,250** alerts (0.32%). The stored rounded rate is 0.003.
+- Unmodified 1024×1024 DICOM files from the [2018 RSNA Pneumonia Detection Challenge](https://www.rsna.org/artificial-intelligence/ai-image-challenge/rsna-pneumonia-detection-challenge-2018), **72/500** alerts (14.4%, exact 95% binomial interval 11.44–17.79%). No attacks were added. This measures false alerts about tampering, independent of clinical findings. Source images overlap NIH by design. This is a transfer check, without clinical validation or threshold tuning. Image resolution, encoding and case mix all vary. Do not attribute the difference to resolution alone.
+- Reproduce from `backend` with `.venv/bin/python -m scripts.evaluate_rsna /path/to/pneumonia-challenge-dataset-adjudicated-kaggle_2018.zip`. Sort all 30,000 DICOM entries by name, sample 500 without replacement with Python seed 20261225 and run the production display pipeline and `shield.check`. Only aggregate results are reported.
+- Image data courtesy of the [NIH Clinical Center](https://nihcc.app.box.com/v/ChestXray-NIHCC), Wang et al., *ChestX-ray8*, CVPR 2017. [RSNA annotations and dataset description, Shih et al., 2019](https://doi.org/10.1148/ryai.2019180041). Follow the [challenge terms](https://www.rsna.org/-/media/files/rsna/education/ai-resources-and-training/ai-image-challenge/pneumonia-detection-challenge-terms-of-use-and-attribution.pdf).
 
 ### Detective (`ai/detective.py`) — for unsigned images
-- Data: public chest X-rays (e.g. Kaggle "Chest X-Ray Images (Pneumonia)"). Generate fakes automatically in `scripts/make_fakes.py`:
-  paste a nodule blob (Gaussian or a patch from another image via `cv2.seamlessClone`), remove a region (`cv2.inpaint`), copy-move.
-- Model: torchvision ResNet18, 1 input channel, binary output (real/fake), 224×224. Train 3–5 epochs (Colab GPU or CPU on a small set).
-- Explanation: Grad-CAM heatmap on the last conv block.
-- Always shown as a probability, never as a certain verdict.
+- ResNet18, 224×224, trained on NIH and synthetic edits. Held-out AUC 0.929 on 500 real and 500 synthetic examples (`detective_metrics.json`). The public endpoint omits heatmaps.
 
 ## 3. Versioned metadata and de-identification (IMG-03, IMG-04)
 
@@ -124,9 +131,7 @@ verifies the chain and the external anchors on arrival.
 | crash_tests | id, model_id, n_images, results_json, robustness_score, created_at |
 | passports | id, model_id, crash_test_id, verdict, conditions (JSON codes), organisation, report_json (frozen snapshot), signature_hex, created_at |
 
-New columns on existing tables are added on startup by `db._add_missing_columns` (no Alembic);
-`db._ensure_seal_uid_index` adds a unique index on `seals.uid` once no legacy duplicates block it.
-The external anchor file (§1c) lives outside this database on purpose — see CRY-03.
+Alembic upgrades existing databases. A PostgreSQL transaction lock covers migrations and seeding on a single connection. Revision 0007 adds the inbox hospital, leaving unassigned legacy items visible only to admins. Revision 0008 deduplicates the built-in model. Revision 0009 stores one encrypted pending submission. The worker commits the signed transaction and ordered leaves before broadcast, then resumes by transaction hash after a lost receipt.
 
 ## 5. Performance targets
 Seal/verify < 50 ms per image; shield < 1 s; crash test 50 images < 2 min on CPU.
@@ -138,34 +143,14 @@ Seal/verify < 50 ms per image; shield < 1 s; crash test 50 images < 2 min on CPU
   HSM, with verifiers holding only `root.pub`.
 - **O(n) content-based recovery.** §1b scans every sealed row's `dhash_hex` linearly. Fine at
   demo scale; production would index by a dhash prefix (e.g. a bucketed/LSH index).
-- **Single-process locks.** `ledger.append`'s lock (SEC-05) and the crash-test worker's queue
-  lock (SEC-02) are `threading.Lock`s local to one Python process. A multi-worker deployment
-  (multiple `uvicorn` processes) needs a database-level lock instead — SQLite's own
-  `prev_hash UNIQUE` constraint plus the one-retry-on-`IntegrityError` path is what currently
-  keeps a multi-process race from corrupting the chain, at the cost of an occasional 500 under
-  very tight concurrency across processes.
-- **No rate limiting.** Every endpoint is open to as many requests as the process can serve
-  (beyond the crash-test worker's own single-job queue and the 50 MB / `MEDSEAL_MAX_PIXELS`
-  upload limits). Out of scope for this remediation round.
+- **Concurrency.** PostgreSQL advisory locks serialize ledger appends, startup and blockchain batches. Jobs use database state. Use a single background worker. In-memory folder counters and request quotas remain local to each process.
+- **Request limits.** `MEDSEAL_RATE_LIMIT` defaults to 120 per minute per client IP for POST and expensive GET requests. Nginx also limits login and direct API traffic. Only trusted peers may supply a forwarded address.
 - **Merkle tree has no leaf/node domain separation.** The frozen format hashes leaves and
   internal nodes the same way (no distinguishing prefix byte), which is a known weakness in some
   Merkle constructions (a second-preimage style leaf/node confusion). The tile-hash and Merkle
   format is frozen (`GOLDEN_ROOT`) and deliberately not changed here; a future tile-format v2
   would be the place to fix this, versioned the same way `sig_version`/`meta_version` are.
-- **Shield not proven robust to an adaptive attacker.** Every shield result carries
-  `adaptive_attack_tested: false`; AI-03 (PGD against the shield itself via a BPDA
-  approximation) is not implemented in this environment (no local torch install).
-- **Shield false alarms on full-resolution X-rays.** The threshold (10.419) was calibrated on
-  300 px NIH images (~1% false alarms). On clean 1024 px RSNA Pneumonia DICOMs (the same NIH
-  source at full resolution, n=300) it flags **18–22%**: a single area resize 1024→224 keeps
-  sensor grain that the 3×3 median wipes, so the logits move. Two fixes were measured
-  (2026-09-26) and rejected: (a) resizing large inputs via 300 px first brings false alarms to
-  1.3% but blurs detail the model needs (Pneumonia AUC on RSNA 0.864→0.834, positives drop
-  from ~0.8–0.96 to ~0.52); (b) a separate threshold for large inputs (p99 on RSNA = 23.55)
-  gives 0% false alarms but catches only 11–28% of eps=1 attacks made at full resolution
-  (vs 85–100% now). Kept as is: a false alarm only asks the doctor to recheck, a missed
-  attack does not. A real fix needs a resolution-aware detector, calibrated and attack-tested
-  on full-resolution images.
+- **Shield limitations.** The adaptive attack and full-resolution measurements above show why the shield is advisory. The clinical analysis field is experimental and hidden from the main demo. At 0.6, 17% of NIH images labelled No Finding had a finding in the original experiment (`app/ai/analysis.py`).
 - **Detective is not validated on real forgeries.** Trained and measured only on synthetic
   edits; `experimental: true` is hardcoded and the passport/UI never treat it as more than a
   probability.

@@ -1,6 +1,6 @@
 # MedSeal — API (FastAPI, prefix `/api`)
 
-All image uploads: `multipart/form-data`, field `file` (DICOM `.dcm` or `.png`). Images returned as base64 PNG previews (no `data:` prefix — use `data:image/png;base64,${preview_png}`).
+Interactive image uploads: `multipart/form-data`, field `file` (DICOM `.dcm` or `.png`). Images returned as base64 PNG previews (no `data:` prefix — use `data:image/png;base64,${preview_png}`).
 Interactive docs while the backend runs: http://localhost:8000/docs. CORS allows `http://localhost:3000`.
 
 Errors: `{"detail": "message"}` with status `404` (not found), `409` (conflict), `413` (file too large, > 50 MB, or decodes to > 64 Mpx), `429` (more than 120 POSTs — or expensive public GETs: `/ledger/check`, `*/pdf`, `*/qr.png` — per minute from one IP; `Retry-After` header), `415` (not a DICOM/PNG), `422` (missing/invalid field).
@@ -10,16 +10,16 @@ All times are UTC ISO strings: `"2026-09-26T10:00:00Z"`.
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
 | GET | `/devices` | admin | — | list of devices |
-| POST | `/devices` | `Authorization: Bearer <MEDSEAL_ADMIN_TOKEN>` | `{name, hospital}` | `201` device + a **one-time** bearer token; key pair is generated, private key stays server-side only |
-| POST | `/devices/{id}/revoke` | admin token | — | device with `revoked: true` |
+| POST | `/devices` | admin session | `{name, hospital}` | `201` device + a **one-time** bearer token; key pair is generated, private key stays server-side only |
+| POST | `/devices/{id}/revoke` | admin session | — | device with `revoked: true` |
 
 Device: `{id, name, hospital, public_key_hex, revoked, created_at}` (create also returns `token`, once — see below).
-`401` without a valid admin token; `MEDSEAL_ADMIN_TOKEN` unset means these two endpoints refuse every request.
+Production uses personal sessions. A static `MEDSEAL_ADMIN_TOKEN` is a development-only substitute. Missing credentials give 401 and insufficient roles give 403.
 
 **Device tokens.** `POST /devices` mints a random bearer token and returns it **only in that response**; only its
 sha256 (`token_hash`) is stored. That token — not `device_id` — is what proves a request comes from a given
 scanner gateway, so keep it as secret as the private key: never in a browser-exposed `NEXT_PUBLIC_*` var. The demo
-gateway's device is created with `backend/scripts/create_demo_device.py` (bypasses HTTP, no admin token needed for
+gateway's device is created with `backend/scripts/create_demo_device.py` (bypasses HTTP, no admin session needed for
 that one bootstrap step), and its token stays with the gateway.
 
 ## Seal
@@ -31,7 +31,7 @@ there is no `device_id` field anymore (a client can no longer seal as an arbitra
   "download_url": "/api/seal/12/file", "seal_ms": 0.7 }
 ```
 - `401` missing/invalid device token, `403` the device is revoked.
-- Sealing the same image again returns the existing seal (same `seal_id`).
+- Sealing the same image again on the same device returns the existing seal (same `seal_id`).
 - `409` if the image ID is already sealed with different pixels, or (P1-03) if an image with no ID is a partial content match of an already-sealed image ("Image is derived from sealed image #N").
 - `root` is 64 hex chars; show a short form in the UI (e.g. first 8 + "…").
 - For the website the server forwards a personal operator or administrator session. The backend chooses
@@ -47,11 +47,11 @@ routes; state-changing requests whose `Sec-Fetch-Site`/`Origin` is another site 
 the SameSite cookie. An operator's audit actor is derived from that session.
 The web endpoint rejects requests larger than 50 MB with 413.
 
-`GET /seal/{id}/file` — sealed file to download: DICOM with patient tags removed (pixels unchanged) / PNG with `medseal_uid` chunk (pixels unchanged; every other text chunk and EXIF removed). **SEC-01:** requires a device bearer token *or* the admin token (`401` without one); the site forwards a personal session (administrator or operator of the owning hospital).
-**For the demo, verify the downloaded file** — a PNG that never went through `/seal` has no `medseal_uid` and is always `unsigned`.
+`GET /seal/{id}/file` — sealed file to download: DICOM with patient tags removed (pixels unchanged) / PNG with `medseal_uid` chunk (pixels unchanged; every other text chunk and EXIF removed). **SEC-01:** requires a device bearer token *or* the admin session (`401` without one); the site forwards a personal session (administrator or operator of the owning hospital).
+**For the demo, verify the downloaded file** — a PNG that never went through `/seal` has no `medseal_uid` and can still match by content.
 
 `GET /seals?limit=50` — latest seals (same shape as the `POST /seal` response, without `seal_ms`). Administrators see all rows. Active devices see only their own seals, even within one hospital.
-`GET /ledger/check` (public — counts only) → `{ "ok": true, "entries": 12, "broken": [], "anchors_checked": 12, "anchor_mismatch": [] }` — walks the hash chain and (CRY-03) re-verifies every root-signed external anchor; `broken` lists rows whose stored content no longer matches their own `entry_hash`, `anchor_mismatch` lists row ids whose anchored `head_hash` no longer matches — this is what catches a full, internally-consistent chain rewrite that `broken` alone cannot.
+`GET /ledger/check` (public, counts and ids of inconsistent records) → `{ "ok": true, "entries": 12, "broken": [], "anchors_checked": 12, "anchor_mismatch": [] }` — walks the hash chain and (CRY-03) re-verifies every root-signed external anchor; `broken` lists rows whose stored content no longer matches their own `entry_hash`, `anchor_mismatch` lists row ids whose anchored `head_hash` no longer matches — this is what catches a full, internally-consistent chain rewrite that `broken` alone cannot.
 
 ## Verify
 Verification is public. The rendered preview is derived exclusively from the uploaded file.
@@ -71,7 +71,7 @@ UID and seal timestamp. Other callers receive null device and seal ID, the submi
   "verify_ms": 1.1,
   "preview_png": "base64…",
   "detective": { "probability": 0.87, "experimental": true },
-  "shield": { "attack_suspected": false, "score": 3.64, "threshold": 10.42 },
+  "shield": { "attack_suspected": false, "score": 1.64, "threshold": 2.928 },
   "analysis": { "status": "done", "risk": "medium", "experimental": true, "threshold": 0.6,
                 "findings": [{ "pathology": "Pneumonia", "probability": 0.74 }],
                 "referrals": [{ "specialty": "pulmonology", "urgency": "soon", "pathologies": ["Pneumonia"] }] },
@@ -95,23 +95,20 @@ UID and seal timestamp. Other callers receive null device and seal ID, the submi
 - `detective` key is present only when `status == "unsigned"` (a sealed image is checked by the seal, exactly). `detective` / `shield` are `null` when the AI is off (`MEDSEAL_AI=0`, torch not installed, detective not trained) — the UI must handle `null` for both.
 - `detective.probability` = chance the image was edited (0..1). The public verification response intentionally does not include Grad-CAM/heatmap output; it remains available to training evaluation code only. `experimental` is currently always `true`: the detector has not been validated on real, non-synthetic forgeries. ~50 ms; the first call after startup ~1 s.
 - `shield` runs on every status, including `authentic`: the seal proves where the image came from, the shield checks whether its pixels carry an adversarial attack (an attacked image can be sealed too).
-- `shield.score` is a distance, not a percentage (clean X-rays ≈ 3–8, attacked ≈ 10–100+); `attack_suspected = score > threshold`. Show it as "Yashirin hujum aniqlandi" / "Shubhali shovqin topilmadi" plus `score / threshold`, not as "87%". About 1% of clean images raise a false alarm, so it is a warning, not a verdict. Takes ~50 ms (first call after startup ~2 s: model load).
+- `shield.score` is a normalised distance. `attack_suspected = score > 2.928`. The v2 false alarm rates on separate 300 px and 1024 px samples are 0.32% and 14.4% respectively. See [measurements](ARCHITECTURE.md). AI features are intended only for chest X-rays.
 - `analysis` — AI reading of the X-ray (18 torchxrayvision pathologies) and a referral hint (`app/ai/analysis.py`). **Only for a trusted image**: status `authentic` and the shield saw no attack; otherwise `{"status": "blocked", "reason": "tampered" | "forged" | "unsigned" | "attack_suspected" | "shield_unavailable"}` — a forged or attacked image must never turn into a diagnosis. `null` when the AI is off or not applicable (same as `shield`).
-  - `risk` — the overall advice for the patient: `high` (see a doctor as soon as possible: any finding ≥ 0.8, or pulmonary edema / pneumothorax at any finding score; 3% of normal NIH images vs 28% with findings), `medium` (a finding: see a doctor and follow their advice), `none` (no signs above the threshold: no risk found). Texts live in the frontend dictionary (`verify.analysis.risk`).
-  - `findings` = pathologies with score ≥ `threshold` (0.6), highest first. Not 0.5: on NIH "No Finding" images 81% have something above 0.5; at 0.6 it is 17% (vs 59% on images with findings). A probability, never a diagnosis: `experimental` is always `true`.
-  - `referrals` — `specialty` ∈ `pulmonology`, `cardiology`, `oncology`, `thoracic_surgery`, `traumatology`, `surgery`, `general_practice`; `urgency` ∈ `urgent` (the specialty has a `high`-risk finding), `soon` (any other finding), `routine` (no findings → `general_practice`, empty `pathologies`). Urgent first. Texts live in the frontend dictionary (`verify.analysis`).
-- UI labels: `authentic`/`tampered`/`forged` are certain ("Tasdiqlangan"); `detective` is a probability ("Ehtimollik 87%"), `shield` is a warning (see above).
+  - This field remains for API compatibility. At a threshold of 0.6 the experiment flagged 17% of NIH images labelled No Finding. The main UI omits findings and referrals.
 
 ## Blockchain anchoring
 `GET /anchors` → `{ "enabled": true, "pending": 3, "anchors": [ {id, root, count, tx_hash, tx_url, block, chain_id, onchain_index, status, created_at}, … ] }` (newest first; `enabled: false` = anchoring off).
-`POST /anchors/run` — admin token. Anchors every pending seal now, waits for the confirmation (local chain: instant; Sepolia ~15 s). → `{ "anchored": 5, "anchor": {…} }` or `{ "anchored": 0, "anchor": null }`; `503` if anchoring is off or the chain is unreachable (sealing and verifying keep working).
+`POST /anchors/run` — admin session. Resumes any encrypted pending batch first, otherwise anchors new intact seals and waits for confirmation (local chain: instant; Sepolia ~15 s). → `{ "anchored": 5, "anchor": {…} }` or `{ "anchored": 0, "anchor": null }`; `503` if anchoring is off or the chain is unreachable (sealing and verifying keep working).
 
 ## Audit log
-`GET /audit?limit=200&action=seal` — admin token. Newest first: `[{id, at, action, actor, target, result, ip}]`.
+`GET /audit?limit=200&action=seal` — admin or auditor session. Newest first: `[{id, at, action, actor, target, result, ip}]`.
 `action` = `seal | verify | device_create | device_revoke | anchor | auth_failed`; `actor` = `admin`, `device:<name>`, `anonymous`, `inbox:upload|folder`, `patient-qr`, `scheduler`. There is no endpoint that changes or deletes audit rows.
 
 ## Automation (no clicks)
-Set `MEDSEAL_WATCH_HOSPITALS` to a JSON mapping such as `{"east":"Alpha","west":"Beta"}`. Each mapped directory contains the two folders below. Other directories and symbolic links are ignored. With no map, the single demo hospital uses the two folders directly.
+Set `MEDSEAL_WATCH_HOSPITALS` to a JSON mapping such as `{"east":"Alpha","west":"Beta"}`. Each mapped directory contains the two folders below. Other directories and symbolic links are ignored. In development, no map selects the single demo hospital. In production, an empty map disables folder processing. Register a certified gateway with the exact configured name per hospital first.
 
 Folders (backend setting `MEDSEAL_WATCH_DIR`, default `data/watch`), polled every 2 s while the backend runs (`MEDSEAL_WATCH=0` turns it off):
 - `scanner/` — the X-ray machine drops files here → sealed by the gateway device `Shlyuz-Auto` → sealed copy moved to `incoming/`.
@@ -159,13 +156,13 @@ one doctor. Scoped to exactly one `hospital` string (the same free-text value al
 `Device.hospital` and `Passport.organisation`) — a client account can only ever see its own
 organisation's devices, stats, alerts and passports.
 
-`POST /clients` — admin token, body `{hospital}` → `201` `{id, hospital, created_at, token}` — the
+`POST /clients` — admin session, body `{hospital}` → `201` `{id, hospital, created_at, token}` — the
 bearer token is returned **only in this response**; only its sha256 is stored, exactly like a device
 token (`POST /devices`). `409` if a client account for that hospital already exists.
 
-Every endpoint below requires `Authorization: Bearer <client token>`, or the admin token **plus**
-`?org=<hospital>` (the admin token may inspect any organisation, but must name it — it never
-defaults to "everything"). `401` without a valid token, `400` for the admin token with no `org`.
+Every endpoint below requires `Authorization: Bearer <client token>`, or the admin session **plus**
+`?org=<hospital>` (the admin session may inspect any organisation, but must name it — it never
+defaults to "everything"). `401` without a valid token, `400` for the admin session with no `org`.
 
 `GET /client/devices` → `[{id, name, revoked, certified, created_at, last_seal_at, seal_count}]` — this
 organisation's own devices only. `certified` = the device has a valid root-signed certificate (CRY-02).
@@ -197,8 +194,8 @@ non-`authentic` outcomes for this organisation's own sealed images (tampered / f
 `GET /models` → `[{id, name, version, source, intended_use}]` — the built-in torchxrayvision DenseNet is created on startup; it is the only model that can be crash-tested.
 
 ## Crash test
-`POST /crash-test` — `Authorization: Bearer <MEDSEAL_ADMIN_TOKEN>` — `{model_id, n_images: 50, eps: [0.5,1,2,4], method: "fgsm" | "pgd"}` → `202 {job_id}`
-- **P1-04:** admin-only (`401` without the admin token) — the frontend calls its own `POST /api/crash-test` route handler
+`POST /crash-test` — admin session — `{model_id, n_images: 50, eps: [0.5,1,2,4], method: "fgsm" | "pgd"}` → `202 {job_id}`
+- **P1-04:** admin-only (`401` without the admin session) — the frontend calls its own `POST /api/crash-test` route handler
   (the signed-in admin's session forwarded), never the backend directly. Reading endpoints below stay public.
 - Defaults as shown; `n_images` 1–200, each eps in (0, 16] pixel units. Errors: 404 unknown model, 400 not the built-in model, 422 bad input, 503 AI modules not installed.
 - One job runs at a time, across every process (`409` while one is queued or running); 50 images with PGD take
@@ -236,8 +233,8 @@ when done:
 `GET /crash-tests?model_id=1` → finished tests, newest first, same fields as "done" but without `example`.
 
 ## Passport
-`POST /passport` — `Authorization: Bearer <MEDSEAL_ADMIN_TOKEN>` — `{model_id, crash_test_id?, organisation?}` → `201` passport JSON
-- **P1-04:** admin-only (`401` without the admin token) — the frontend calls its own `POST /api/passport` route handler,
+`POST /passport` — admin session — `{model_id, crash_test_id?, organisation?}` → `201` passport JSON
+- **P1-04:** admin-only (`401` without the admin session) — the frontend calls its own `POST /api/passport` route handler,
   same as crash tests above. A passport with an organisation is visible only to an administrator
   or a personal session of that organisation (also enforced on PDF and list). Public reports omit
   the organisation. The fingerprint validation endpoint is public and returns no report.
@@ -259,9 +256,9 @@ when done:
                   "flip_rate": {"0.5": 0.32, "1": 0.98, "2": 1.0, "4": 1.0}, "psnr": {"0.5": 54.7, "1": 50.0, "2": 47.9, "4": 45.0},
                   "example": { "eps": 1, "before_png": "base64…", "after_png": "base64…", "before_score": 0.07, "after_score": 0.78 } },
   "clinical_validation": null,
-  "shield": { "available": true, "compatible": true, "method": "median 3x3, L1 distance of DenseNet logits", "threshold": 10.419,
-              "false_positive_rate": 0.009, "detection_pgd_eps1": 1.0, "detection_fgsm_eps1": 0.619, "calibrated_on": "NIH ChestX-ray14 …",
-              "confidence_intervals": { "detection_pgd_eps1": { "successes": 29, "n": 29, "lower": 0.880555, "upper": 1.0 }, "false_positive_rate": { "successes": 4, "n": 450, "lower": 0.002427, "upper": 0.022602 } },
+  "shield": { "available": true, "compatible": true, "method": "max normalised L1 across median3, median2 and bits5", "threshold": 2.928,
+              "false_positive_rate": 0.003, "detection_pgd_eps1": 0.9, "detection_fgsm_eps1": 0.0, "calibrated_on": "NIH ChestX-ray14 …",
+              "confidence_intervals": { "detection_pgd_eps1": { "successes": 27, "n": 30, "lower": 0.734712, "upper": 0.978883 }, "false_positive_rate": { "successes": 4, "n": 1250, "lower": 0.000873, "upper": 0.008173 } },
               "directions_tested": 2, "adaptive_attack_tested": true, "adaptive_silent_success_eps1": 0.9, "bypassable": true },
   "pipeline": { "devices_active": 1, "seals": 12, "verifications": 30, "tampered_or_forged": 4, "ledger_ok": true },
   "verdict": "allowed_with_conditions",
@@ -298,8 +295,8 @@ Everything below was added or changed against the pre-audit API; each item is al
 inline above, in context. Collected here as one changelog per HYG-04.
 
 **New auth requirements**
-- `GET /seal/{id}/file`, `GET /seals` — now require a device or admin bearer token (SEC-01).
-- `POST /crash-test`, `POST /passport` — now require the admin bearer token (P1-04).
+- `GET /seal/{id}/file`, `GET /seals` — now require a device or admin credentials. Operators can also download files from their hospital.
+- `POST /crash-test`, `POST /passport` — now require an admin session.
 
 **New/changed fields on `POST /verify`**
 - `matched_by`: `"uid" | "content" | null` (P1-03).
@@ -351,8 +348,7 @@ is now `false` if either the hash chain or an anchor fails.
 - `MEDSEAL_ADMIN_TOKEN` / `MEDSEAL_DOCTOR_TOKEN` still work in development; with `MEDSEAL_ENV=production`
   the backend refuses to start while they are set. First admin: `python -m scripts.create_user`.
 
-**Removed**: nothing was removed from the public surface except `detective.heatmap_png`
-(above) — every other change is additive.
+**Visibility.** Public verification renders the submitted file and reports integrity. Only an administrator or a personal session from the issuing hospital sees a recovered identifier, seal ID, device and seal time. An ID supplied with the image may be echoed. The public QR capability has its own disclosure rules above. The audit endpoints permit auditors as well as administrators.
 
 ### Inbox access
 Every inbox operation, including both PDFs, counts, volumes and reviews, requires an administrator
