@@ -77,8 +77,7 @@ def migrate(conn) -> None:
         command.stamp(cfg, "0007")
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_inbox_items_hospital ON inbox_items (hospital)"))
         if "models" in tables:
-            command.upgrade(cfg, "head")
-            return
+            command.upgrade(cfg, "0008")
     command.stamp(cfg, "head")
 
 

@@ -177,6 +177,15 @@ class InboxItem(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class AnchorSubmission(Base):
+    """Single durable outbox slot. Contains an encrypted batch snapshot and signed transaction."""
+
+    __tablename__ = "anchor_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payload: Mapped[str] = mapped_column(Text)
+
+
 class Anchor(Base):
     """One batch of ledger entries whose Merkle root was written to the MedSealAnchor contract
     (docs/BLOCKCHAIN.md). Only confirmed batches are stored; a failed send leaves no row."""

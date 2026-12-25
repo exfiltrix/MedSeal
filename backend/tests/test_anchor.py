@@ -201,3 +201,70 @@ def test_real_chain_is_never_resynced(client, device, chain):
     with db.SessionLocal() as session:
         assert anchoring.resync_local_chain(session) == 0
     assert verify(client, sealed)["blockchain"]["status"] == "unavailable"
+
+
+def test_resume_after_chain_accepts_batch(client, device, chain, monkeypatch):
+    from app.anchor.chain import ChainError
+
+    first = seal(client, device, xray_png(seed=81))[1]
+    send = chain.anchor
+
+    def lost_receipt(*args, **kwargs):
+        send(*args, **kwargs)
+        raise ChainError("receipt lost")
+
+    with monkeypatch.context() as m:
+        m.setattr(chain, "anchor", lost_receipt)
+        assert client.post("/api/anchors/run", headers=admin_headers()).status_code == 503
+    assert chain.total() == 1
+    second = seal(client, device, xray_png(seed=82))[1]
+    assert anchor_now(client)["anchored"] == 1
+    assert chain.total() == 1
+    assert verify(client, first)["blockchain"]["status"] == "anchored"
+    assert verify(client, second)["blockchain"]["status"] == "pending"
+    assert anchor_now(client)["anchored"] == 1
+    assert chain.total() == 2
+
+
+def test_competing_anchor_processes(client, device, tmp_path):
+    import os
+    import subprocess
+    import sys
+    from app.config import settings
+
+    seal(client, device, xray_png(seed=91))
+    code = """
+from app import db
+from app.anchor import chain, service
+import time, sys
+
+class SlowChain(chain.MemoryChain):
+    def anchor(self, *args, **kwargs):
+        time.sleep(.25)
+        with open(sys.argv[1], "a") as log:
+            log.write("send ")
+        return super().anchor(*args, **kwargs)
+
+db.init_engine()
+chain.set_chain(SlowChain())
+print("ready", flush=True)
+sys.stdin.readline()
+with db.SessionLocal() as s:
+    service.run_batch(s)
+"""
+    env = dict(os.environ, MEDSEAL_DB_URL=settings.db_url, MEDSEAL_KEYS_DIR=str(settings.keys_dir))
+    path = tmp_path / "sends"
+    jobs = [subprocess.Popen([sys.executable, "-c", code, str(path)], env=env, text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE) for _ in range(2)]
+    try:
+        assert all(p.stdout.readline().strip() == "ready" for p in jobs)
+        for p in jobs:
+            p.stdin.close()
+        exits = [p.wait(timeout=30) for p in jobs]
+        assert path.read_text() == "send "
+        assert exits == [0, 0]
+    finally:
+        for p in jobs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()

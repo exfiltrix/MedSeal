@@ -54,7 +54,9 @@ class OnchainAnchor:
 class Chain(Protocol):
     chain_id: int
 
-    def anchor(self, root: bytes, count: int) -> AnchorTx: ...
+    def prepare(self, root: bytes, count: int) -> bytes: ...
+
+    def anchor(self, root: bytes, count: int, raw: bytes) -> AnchorTx: ...
 
     def get_anchor(self, index: int) -> OnchainAnchor: ...
 
@@ -79,14 +81,15 @@ class Web3Chain:
     def chain_id(self) -> int:
         if self._chain_id is None:
             try:
-                self._chain_id = self._w3.eth.chain_id
+                actual = self._w3.eth.chain_id
             except Exception as e:
                 raise ChainError(f"RPC unreachable: {type(e).__name__}") from e
-            if self._expected_chain_id and self._chain_id != self._expected_chain_id:
-                raise ChainError(f"RPC is chain {self._chain_id}, CHAIN_ID says {self._expected_chain_id}")
+            if self._expected_chain_id and actual != self._expected_chain_id:
+                raise ChainError(f"RPC is chain {actual}, CHAIN_ID says {self._expected_chain_id}")
+            self._chain_id = actual
         return self._chain_id
 
-    def anchor(self, root: bytes, count: int) -> AnchorTx:
+    def prepare(self, root: bytes, count: int) -> bytes:
         chain_id = self.chain_id
         try:
             if self._contract.functions.owner().call() != self._account.address:
@@ -99,7 +102,22 @@ class Web3Chain:
                 "chainId": chain_id,
             })
             signed = self._account.sign_transaction(tx)
-            tx_hash = self._w3.eth.send_raw_transaction(signed.raw_transaction)
+            return bytes(signed.raw_transaction)
+        except ChainError:
+            raise
+        except Exception as e:
+            raise ChainError(f"transaction preparation failed: {type(e).__name__}") from None
+
+    def anchor(self, root: bytes, count: int, raw: bytes) -> AnchorTx:
+        from web3.exceptions import TransactionNotFound
+
+        tx_hash = self._w3.keccak(raw)
+        try:
+            try:
+                self._w3.eth.get_transaction(tx_hash)
+            except TransactionNotFound:
+                # A retry uses exactly the same signed bytes, nonce and transaction hash.
+                self._w3.eth.send_raw_transaction(raw)
             receipt = self._w3.eth.wait_for_transaction_receipt(tx_hash, timeout=self._timeout_s)
             if receipt["status"] != 1:
                 raise ChainError("anchor transaction reverted")
@@ -108,14 +126,11 @@ class Web3Chain:
         except ChainError:
             raise
         except Exception as e:
-            # Only the exception type (plus a revert reason): connection errors quote the RPC URL,
-            # which for hosted providers contains the API key.
-            from web3.exceptions import ContractLogicError
-
-            detail = f": {e}"[:200] if isinstance(e, ContractLogicError) else ""
-            raise ChainError(f"anchoring failed: {type(e).__name__}{detail}") from e
-        if not events:
-            raise ChainError("no Anchored event in the receipt")
+            raise ChainError(f"anchoring failed: {type(e).__name__}") from None
+        if len(events) != 1 or events[0]["address"] != self._contract.address or (
+            bytes(events[0]["args"]["root"]), events[0]["args"]["count"]
+        ) != (root, count):
+            raise ChainError("unexpected anchor receipt")
         return AnchorTx(tx_hash="0x" + bytes(tx_hash).hex().removeprefix("0x"),
                         block_number=receipt["blockNumber"], onchain_index=int(events[0]["args"]["id"]))
 
@@ -151,11 +166,17 @@ class MemoryChain:
         self.anchors: list[OnchainAnchor] = []
         self.online = True
 
-    def anchor(self, root: bytes, count: int) -> AnchorTx:
+    def prepare(self, root: bytes, count: int) -> bytes:
+        return root
+
+    def anchor(self, root: bytes, count: int, raw: bytes = b"") -> AnchorTx:
         if not self.online:
             raise ChainError("RPC unreachable")
-        if any(a.root == root for a in self.anchors):
-            raise ChainError("root already anchored")
+        for n, a in enumerate(self.anchors):
+            if a.root == root:
+                if raw == root and count == a.count:
+                    return AnchorTx(tx_hash="0x" + f"{n:064x}", block_number=100 + n, onchain_index=n)
+                raise ChainError("root already anchored")
         self.anchors.append(OnchainAnchor(root=root, time=int(time.time()), count=count))
         n = len(self.anchors) - 1
         return AnchorTx(tx_hash="0x" + f"{n:064x}", block_number=100 + n, onchain_index=n)

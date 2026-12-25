@@ -12,13 +12,13 @@ import logging
 import threading
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from app import audit, db
+from app import audit, db, secretbox
 from app.anchor.chain import ChainError, get_chain, tx_url
 from app.config import settings
-from app.models import Anchor, Seal, SealAnchor, iso_utc
+from app.models import Anchor, AnchorSubmission, Seal, SealAnchor, iso_utc
 from app.seal import ledger, merkle
 
 log = logging.getLogger(__name__)
@@ -33,30 +33,59 @@ def unanchored(session: Session) -> list[Seal]:
     return list(session.scalars(select(Seal).where(Seal.id.not_in(anchored_ids)).order_by(Seal.id)))
 
 
+def _lock_submission(session: Session) -> AnchorSubmission | None:
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 0x4D5342415443})
+    else:
+        session.execute(text("BEGIN IMMEDIATE"))
+    return session.get(AnchorSubmission, 1, populate_existing=True)
+
+
 def run_batch(session: Session, actor: str = "scheduler", ip: str | None = None) -> Anchor | None:
-    """Anchor every pending seal in one transaction. None if there was nothing to anchor.
-    Raises ChainError when anchoring is off or the chain is unreachable (seals keep working)."""
+    """Reserve an immutable batch before broadcast. Resume it before accepting new work."""
     chain = get_chain()
     if chain is None:
-        raise ChainError("anchoring is not configured (RPC_URL, CONTRACT_ADDRESS, ANCHOR_PRIVATE_KEY)")
+        raise ChainError("anchoring is not configured")
     with _run_lock:
-        # A row that is already broken is `forged` anyway; anchoring it would only bless the edit.
-        rows = [r for r in unanchored(session) if ledger.row_is_intact(r)]
-        if not rows:
-            return None
-        root, proofs = merkle.build([bytes.fromhex(r.entry_hash) for r in rows])
-        tx = chain.anchor(root, len(rows))
-        anchor = Anchor(batch_root_hex=root.hex(), count=len(rows), tx_hash=tx.tx_hash,
-                        block_number=tx.block_number, chain_id=chain.chain_id,
-                        onchain_index=tx.onchain_index, status="confirmed")
-        session.add(anchor)
-        session.flush()
-        for row, proof in zip(rows, proofs):
-            session.add(SealAnchor(seal_id=row.id, anchor_id=anchor.id, proof_json=json.dumps(proof)))
-        audit.log(session, "anchor", actor, target=f"anchor:{anchor.id}", result=f"{len(rows)} seals, block {tx.block_number}", ip=ip)
-        session.commit()
-        log.info("anchored %d seals in block %d (tx %s)", len(rows), tx.block_number, tx.tx_hash)
-        return anchor
+        try:
+            pending = _lock_submission(session)
+            aad = f"anchor:v1:{chain.chain_id}:{settings.contract_address.lower()}".encode()
+            if pending is None:
+                entries = [(r.id, r.entry_hash) for r in unanchored(session) if ledger.row_is_intact(r)]
+                if not entries:
+                    session.rollback()
+                    return None
+                root, _ = merkle.build([bytes.fromhex(h) for _, h in entries])
+                signed = chain.prepare(root, len(entries))
+                payload = secretbox.encrypt_text(json.dumps([entries, signed.hex()]), aad)
+                session.add(AnchorSubmission(id=1, payload=payload))
+                session.commit()
+                # Another process may already have completed our submission in this gap.
+                pending = _lock_submission(session)
+                if pending is None or pending.payload != payload:
+                    session.rollback()
+                    return None
+            try:
+                entries, raw = json.loads(secretbox.decrypt_text(pending.payload, aad))
+            except ValueError:
+                raise ChainError("pending transaction does not match this network or data key") from None
+            root, proofs = merkle.build([bytes.fromhex(h) for _, h in entries])
+            tx = chain.anchor(root, len(entries), bytes.fromhex(raw))
+            anchor = Anchor(batch_root_hex=root.hex(), count=len(entries), tx_hash=tx.tx_hash,
+                            block_number=tx.block_number, chain_id=chain.chain_id,
+                            onchain_index=tx.onchain_index, status="confirmed")
+            session.add(anchor)
+            session.flush()
+            for (seal_id, _), proof in zip(entries, proofs):
+                session.add(SealAnchor(seal_id=seal_id, anchor_id=anchor.id, proof_json=json.dumps(proof)))
+            session.delete(pending)
+            audit.log(session, "anchor", actor, target=f"anchor:{anchor.id}",
+                      result=f"{len(entries)} seals, block {tx.block_number}", ip=ip)
+            session.commit()
+            return anchor
+        except Exception:
+            session.rollback()
+            raise
 
 
 LOCAL_DEV_CHAIN_IDS = {31337}  # Hardhat node: lives in memory, forgets everything when restarted
