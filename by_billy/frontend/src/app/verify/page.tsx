@@ -95,9 +95,21 @@ export default function VerifyPage() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-sm opacity-90">{headline ? t(headline.desc) : ""}</p>
+            {/* "changed areas are boxed" is untrue when only the patient details differ */}
+            {result.reason !== "patient_mismatch" && (
+              <p className="mt-1 text-sm opacity-90">{headline ? t(headline.desc) : ""}</p>
+            )}
             {(result.status === "forged" || result.status === "tampered") && result.reason && (
               <p className="mt-1 text-sm font-medium">{t(d.forgedReasons[result.reason])}</p>
+            )}
+            {result.status === "authentic" && (
+              result.patient_check === "matched" ? (
+                <p className="rounded-xl border border-ok/30 bg-ok/10 px-4 py-3 text-sm text-ok">{t(d.patientMatched)}</p>
+              ) : (
+                <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                  {t(d.patientNotConfirmed)}
+                </p>
+              )
             )}
             {result.warning && (
               <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">

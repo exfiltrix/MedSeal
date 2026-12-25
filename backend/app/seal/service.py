@@ -19,13 +19,19 @@ from app.imaging import (
 )
 from app.models import Device, Seal, utcnow
 from app import storage
-from app.seal import anchors, core, keys, ledger, recovery, signing
+from app.seal import anchors, core, keys, ledger, patient, recovery, signing
 
 
 class SealError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+
+
+def _require_same_patient(image: LoadedImage, row: Seal) -> None:
+    """Returning the old seal would silently vouch for one patient's image under another's name."""
+    if patient.check(image, row) == "mismatch":
+        raise SealError(409, "This image is already sealed for a different patient")
 
 
 def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[Seal, float]:
@@ -42,6 +48,7 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
             raise SealError(409, "Cannot issue another seal for this image")
         if core.changed_tiles(image.px, ledger.to_record(existing)):
             raise SealError(409, f"Image {image.uid} is already sealed with different pixels (seal {existing.id})")
+        _require_same_patient(image, existing)
         return existing, 0.0
 
     # Search whenever the supplied ID is absent or unknown. An attacker must not bypass the
@@ -54,6 +61,7 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
             if candidate.device_id != device.id:
                 raise SealError(409, "Cannot issue another seal for this image")
             if fraction >= 1.0:
+                _require_same_patient(image, candidate)
                 return candidate, 0.0
             raise SealError(409, f"Image is derived from sealed image #{candidate.id}")
 
@@ -65,6 +73,7 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
     mh = meta_hash(fields)
     created_at = utcnow()
     patient_ref = patient_reference(image.patient_id)
+    patient_refs = patient.refs_to_json(patient.extra_refs(image))
     key = keys.load_private_key(device.id)
 
     t0 = time.perf_counter()
@@ -83,6 +92,7 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
         meta_hash_hex=mh.hex(),
         meta_version=META_VERSION,
         patient_ref=patient_ref,
+        patient_refs=patient_refs,
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000
     record = {"uid": uid, "tile": tile, "leaves": leaves, "root": root, "sig": signature}
@@ -102,8 +112,9 @@ def seal_upload(session: Session, image: LoadedImage, device_id: int) -> tuple[S
         meta_hash_hex=mh.hex(),
         meta_json=json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
         meta_version=META_VERSION,
-        sig_version=2,
+        sig_version=3,
         patient_ref=patient_ref,
+        patient_refs=patient_refs,
         phi_warning="burned_in_annotation" if image.burned_in_annotation else "",
         dhash_hex=dhash(to_grayscale(image.px)),
         sig_hex=record["sig"].hex(),

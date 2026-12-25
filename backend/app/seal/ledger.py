@@ -45,6 +45,8 @@ def record_bytes(row: Seal) -> bytes:
                 "patient_ref": row.patient_ref or "",
             }
         )
+    if (row.sig_version or 1) >= 3:
+        values["patient_refs"] = row.patient_refs or "{}"
     ensure_ascii = not ((row.sig_version or 1) >= 2 or (row.meta_version or 1) >= 2)
     return json.dumps(values, sort_keys=True, separators=(",", ":"), ensure_ascii=ensure_ascii).encode()
 

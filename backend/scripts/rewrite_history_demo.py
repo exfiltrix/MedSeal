@@ -45,6 +45,7 @@ def _resign(row: Seal) -> None:
             meta_hash_hex=row.meta_hash_hex,
             meta_version=row.meta_version or 1,
             patient_ref=row.patient_ref or "",
+            patient_refs=(row.patient_refs or "{}") if row.sig_version >= 3 else None,
         ).hex()
     else:
         meta_hash = bytes.fromhex(row.meta_hash_hex) if row.meta_hash_hex else b""

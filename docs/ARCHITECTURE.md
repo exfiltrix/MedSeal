@@ -28,7 +28,7 @@ Port `reference/medseal_poc.py` (already tested: finds a 1-pixel change, rejects
 1. Find the ledger record by `uid`, or by content when the ID is missing/replaced (§1b) → neither = **unsigned**.
 2. `sig_version >= 2`: check the v2 signature over the canonical header (binds `created_at`, `device_id`, `meta_hash`, `patient_ref` — editing any of them without the key now fails signature verification directly, not just the hash-chain check). `sig_version < 2` (pre-migration rows): check the frozen v1 signature over `root + meta_hash + uid`. Either way, also check the device has a valid root-signed certificate (§1d), the hash-chain link (`entry_hash`), and that the device was not revoked before this seal → otherwise **forged record**, with the specific reason in the response (`bad_signature` / `untrusted_device` / `ledger_entry_modified` / `device_revoked`).
 3. Recompute tile hashes of the uploaded image, compare with stored leaves → mismatches = **tampered** tiles → red-and-white boxes on a preview (visible in greyscale/accessibility mode too).
-4. If the row carries a non-empty `patient_ref` and the upload still has a `PatientID`, compare the HMAC (§1e); a mismatch is **tampered**/`patient_mismatch` even though every pixel and tile is untouched — this catches an authentic image filed under the wrong patient.
+4. Compare the keyed hashes of the patient's ID, name and birth date with the sealed ones (§1e). Any difference is **tampered**/`patient_mismatch` even though every pixel is untouched.
 
 ### 1a. Display pipeline (AI + preview only, never hashing)
 `imaging.display_pixels()` applies the DICOM Modality LUT (RescaleSlope/Intercept), VOI LUT when present, and inverts `MONOCHROME1` datasets, then feeds that to the preview, the shield and the detective. The seal, `changed_tiles` and the Merkle root always hash the native array from `pixel_array`/`np.array(Image.open(...))` — a display-only change (e.g. correcting the LUT) can never flip a status.
@@ -46,6 +46,8 @@ The database alone is not a trust root: an attacker with write access to SQLite 
 - In the demo the root key sits on the same host as everything else; in production it belongs offline or in an HSM, and every verifier holds only the public half.
 
 ### 1e. Patient binding (CRY-01)
+Since `sig_version` 3 the signature also covers `patient_refs`: HMACs of the name and the birth date (`app/seal/patient.py`). Names are compared without case, `^` or extra spaces. A corrected spelling after sealing still counts as a change. Version 3 has its own signature prefix, so a v3 row cannot be relabelled as v2 to drop the binding. Seals of versions 1 and 2 keep their old rules and never confirm a name. What this cannot see: another person scanned under the patient's name, or a name on a paper report.
+
 `patient_ref = HMAC-SHA256(MEDSEAL_PATIENT_SALT, PatientID)`, computed before patient tags are stripped, stored on the seal row (never the PatientID itself), empty when there is no salt or no PatientID. See "Verification" step 4 above.
 
 ## 2. AI modules

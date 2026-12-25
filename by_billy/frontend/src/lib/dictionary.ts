@@ -393,12 +393,22 @@ const dictionary = {
         en: "The device has no valid certificate signed by the root key.",
       },
       patient_mismatch: {
-        uz: "Surat piksellari o'zgarmagan, lekin bemor identifikatori muhrlangan yozuvga mos kelmaydi.",
-        ru: "Пиксели снимка не изменены, но идентификатор пациента не совпадает с запечатанной записью.",
-        en: "The image's pixels are unchanged, but its patient ID does not match the sealed record.",
+        uz: "Surat piksellari o'zgarmagan, lekin bemor ma'lumotlari (ID, F.I.Sh. yoki tug'ilgan sana) muhrlangan yozuvga mos kelmaydi.",
+        ru: "Пиксели снимка не изменены, но данные пациента (ID, ФИО или дата рождения) не совпадают с запечатанной записью.",
+        en: "The image's pixels are unchanged, but the patient's ID, name or birth date does not match the sealed record.",
       },
     },
     metadataChanged: { uz: "O'zgargan maydonlar", ru: "Изменённые поля", en: "Changed fields" },
+    patientMatched: {
+      uz: "Bemor ma'lumotlari muhrlangan yozuvga mos keladi.",
+      ru: "Данные пациента совпадают с запечатанной записью.",
+      en: "The patient details match the sealed record.",
+    },
+    patientNotConfirmed: {
+      uz: "Surat haqiqiy, lekin bemor tasdiqlanmagan. Surat kimga tegishli ekanini alohida tekshiring.",
+      ru: "Снимок подлинный, но пациент не подтверждён. Проверьте отдельно, чей это снимок.",
+      en: "The image is authentic, but the patient is not confirmed. Check separately whose image it is.",
+    },
     matchedByContent: {
       uz: "Identifikator emas, surat tarkibi bo'yicha topildi",
       ru: "Найдено не по идентификатору, а по содержимому снимка",

@@ -75,6 +75,8 @@ class LoadedImage:
     dataset: pydicom.Dataset | None = None
     pil: Image.Image | None = None
     patient_id: str | None = None
+    patient_name: str | None = None
+    patient_birth: str | None = None
     burned_in_annotation: bool = False
 
 
@@ -143,6 +145,8 @@ def _load_dicom(data: bytes) -> LoadedImage:
     try:
         _check_pixel_count(_dicom_pixel_count(ds))
         patient_id = str(ds.PatientID) if "PatientID" in ds else None
+        patient_name = str(ds.PatientName) if "PatientName" in ds else None
+        patient_birth = str(ds.PatientBirthDate) if "PatientBirthDate" in ds else None
         burned = str(getattr(ds, "BurnedInAnnotation", "")).upper() == "YES"
         strip_patient_tags(ds)
         px = ds.pixel_array
@@ -153,7 +157,8 @@ def _load_dicom(data: bytes) -> LoadedImage:
     if px.ndim != 2:
         raise ImageError(f"Only single-frame grayscale DICOM is supported (got shape {px.shape})")
     uid = str(ds.SOPInstanceUID) if "SOPInstanceUID" in ds else None
-    return LoadedImage("dicom", px, uid, dataset=ds, patient_id=patient_id, burned_in_annotation=burned)
+    return LoadedImage("dicom", px, uid, dataset=ds, patient_id=patient_id, patient_name=patient_name,
+                       patient_birth=patient_birth, burned_in_annotation=burned)
 
 
 def _load_png(data: bytes) -> LoadedImage:

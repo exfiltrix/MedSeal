@@ -5,6 +5,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 V2_PREFIX = b"MEDSEAL-SEAL-v2\n"
+V3_PREFIX = b"MEDSEAL-SEAL-v3\n"
 ANCHOR_PREFIX = b"MEDSEAL-ANCHOR-v1\n"
 PASSPORT_PREFIX = b"MEDSEAL-PASSPORT-v1\n"
 
@@ -31,6 +32,7 @@ def seal_v2_message(
     meta_hash_hex: str,
     meta_version: int,
     patient_ref: str,
+    patient_refs: str | None = None,
 ) -> bytes:
     header = {
         "uid": uid,
@@ -44,7 +46,10 @@ def seal_v2_message(
         "meta_version": meta_version,
         "patient_ref": patient_ref,
     }
-    return V2_PREFIX + canonical_json(header)
+    if patient_refs is None:
+        return V2_PREFIX + canonical_json(header)
+    # sig_version 3. Its own prefix, so relabelling a v3 row as v2 cannot drop the patient binding.
+    return V3_PREFIX + canonical_json(header | {"patient_refs": patient_refs})
 
 
 def sign_v2(key: Ed25519PrivateKey, **header) -> bytes:
@@ -65,6 +70,7 @@ def check_v2(
     meta_hash_hex: str,
     meta_version: int,
     patient_ref: str,
+    patient_refs: str | None = None,
 ) -> bool:
     message = seal_v2_message(
         uid=uid,
@@ -77,6 +83,7 @@ def check_v2(
         meta_hash_hex=meta_hash_hex,
         meta_version=meta_version,
         patient_ref=patient_ref,
+        patient_refs=patient_refs,
     )
     try:
         pub.verify(signature, message)

@@ -49,8 +49,9 @@ class Seal(Base):
     meta_hash_hex: Mapped[str] = mapped_column(String(64), default="")  # sha256 of imaging.meta_fields; see P0-5
     meta_json: Mapped[str] = mapped_column(Text, default="{}")  # the fields themselves, for changed_meta on verify
     meta_version: Mapped[int] = mapped_column(Integer, default=1)  # 1 = legacy META_TAGS, 2 = display-affecting v2
-    sig_version: Mapped[int] = mapped_column(Integer, default=1)  # 1 = legacy signature, 2 = canonical header
+    sig_version: Mapped[int] = mapped_column(Integer, default=1)  # 1 = legacy, 2 = canonical header, 3 = + patient_refs
     patient_ref: Mapped[str] = mapped_column(String(64), default="")  # HMAC PatientID, never the ID itself
+    patient_refs: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")  # HMACs of name/birth date, app.seal.patient
     phi_warning: Mapped[str] = mapped_column(String(64), default="")  # non-cryptographic upload warning
     dhash_hex: Mapped[str] = mapped_column(String(16), default="")  # imaging.dhash; content-based recovery, P1-03
     sig_hex: Mapped[str] = mapped_column(String(128))

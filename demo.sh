@@ -11,6 +11,7 @@ hardhat="$root/contracts/node_modules/.bin/hardhat"
   { echo "FAIL prepare local tools, contract and website first (docs/DEMO.md)"; exit 1; }
 state=$(mktemp -d "${TMPDIR:-/tmp}/medseal-stage.XXXXXXXX")
 touch "$state/.medseal-demo"
+head -c 32 /dev/urandom | base64 > "$state/patient_salt"
 source scripts/demo_env.sh "$state"
 echo "Rehearsal directory $demo_state"
 echo "Private credentials in accounts.json. Do not project this file."

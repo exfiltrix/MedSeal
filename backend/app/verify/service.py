@@ -26,10 +26,9 @@ from app.imaging import (
     display_pixels,
     meta_fields,
     meta_hash,
-    patient_reference,
 )
 from app.models import Device, Verification, iso_utc
-from app.seal import core, keys, ledger, recovery, signing
+from app.seal import core, keys, ledger, patient, recovery, signing
 from app.verify.preview import render_preview
 
 DOCTOR_NOTE = "Final decision is made by the doctor."
@@ -81,6 +80,7 @@ def _check_row(session: Session, row) -> tuple[Device | None, str | None, str | 
                 meta_hash_hex=row.meta_hash_hex,
                 meta_version=row.meta_version or 1,
                 patient_ref=row.patient_ref or "",
+                patient_refs=(row.patient_refs or "{}") if row.sig_version >= 3 else None,
             )
         except (ValueError, TypeError):
             valid_signature = False
@@ -111,15 +111,6 @@ def _metadata_changed(image: LoadedImage, row) -> tuple[bool, list[str]]:
     stored_meta = json.loads(row.meta_json or "{}")
     changed = sorted(k for k in set(stored_meta) | set(current_meta) if stored_meta.get(k) != current_meta.get(k))
     return True, changed
-
-
-def _patient_check(image: LoadedImage, row) -> tuple[str, str | None]:
-    if (row.sig_version or 1) < 2 or not row.patient_ref or not image.patient_id or not settings.patient_salt:
-        return "not_available", None
-    current = patient_reference(image.patient_id)
-    if current == row.patient_ref:
-        return "matched", None
-    return "mismatch", "patient_mismatch"
 
 
 def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous", ip: str | None = None,
@@ -155,12 +146,11 @@ def verify_upload(session: Session, image: LoadedImage, actor: str = "anonymous"
         if reason is None and (blockchain or {}).get("status") == "mismatch":
             reason = "blockchain_mismatch"
         result.update(device=device.name if device else None, seal_id=row.id, tile=row.tile, blockchain=blockchain)
-        patient_check, patient_reason = _patient_check(image, row)
-        result["patient_check"] = patient_check
+        result["patient_check"] = patient.check(image, row)
         if reason:
             result.update(status="forged", reason=reason)
-        elif patient_reason:
-            result.update(status="tampered", reason=patient_reason)
+        elif result["patient_check"] == "mismatch":
+            result.update(status="tampered", reason="patient_mismatch")
         elif matched_by == "content":
             changed = core.changed_tiles(image.px, ledger.to_record(row))
             meta_changed, changed_meta = _metadata_changed(image, row)
