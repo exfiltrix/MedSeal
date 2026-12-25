@@ -22,7 +22,11 @@ def production_ready(monkeypatch, tmp_path):
         "cors_origins": ["https://medseal.example.uz"],
         "rpc_url": "https://rpc.example",
         "contract_address": "0x" + "1" * 40,
-        "anchor_private_key": STRONG,
+        "anchor_private_key": "",
+        "anchor_key_label": "anchor-test",
+        "pkcs11_lib": "test-library",
+        "pkcs11_token": "test-token",
+        "pkcs11_pin": "test-pin",
         "chain_id": 11155111,
         "data_key": "k" * 44,
         "key_backend": "file",
@@ -48,6 +52,7 @@ def production_ready(monkeypatch, tmp_path):
     ("rate_limit_per_min", 0, "MEDSEAL_RATE_LIMIT"),
     ("cors_origin_regex", r"http://192\.168\..*", "MEDSEAL_CORS_ORIGIN_REGEX"),
     ("cors_origins", ["http://medseal.example.uz"], "https"),
+    ("anchor_key_label", "", "MEDSEAL_ANCHOR_KEY_LABEL"),
     ("rpc_url", "", "anchoring must be configured"),
     ("chain_id", 31337, "local development chain"),
     ("allow_software_keys", False, "MEDSEAL_KEY_BACKEND=pkcs11"),
@@ -89,6 +94,7 @@ def test_production_app_does_not_start_with_sqlite(client, monkeypatch):
 
 def test_hsm_backend_needs_its_configuration(production_ready):
     production_ready.setattr(settings, "key_backend", "pkcs11")
+    production_ready.setattr(settings, "pkcs11_lib", "")
     found = hardening.problems()
     assert len(found) == 1 and "MEDSEAL_PKCS11_LIB" in found[0]
 
@@ -102,3 +108,9 @@ def test_plaintext_key_files_block_production(production_ready, tmp_path):
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     found = hardening.problems()
     assert len(found) == 1 and "scripts.encrypt_keys" in found[0]
+
+
+def test_production_rejects_local_anchor_secret(monkeypatch):
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "anchor_private_key", STRONG)
+    assert any("ANCHOR_PRIVATE_KEY must be empty" in msg for msg in hardening.problems())

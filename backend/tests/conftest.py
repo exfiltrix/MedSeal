@@ -54,7 +54,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "watch_dir", tmp_path / "watch")
     monkeypatch.setattr(settings, "warmup", False)
     # Never touch a real chain from tests, even if backend/.env configures one.
-    for name in ("rpc_url", "contract_address", "anchor_private_key"):
+    for name in ("rpc_url", "contract_address", "anchor_private_key", "anchor_key_label"):
         monkeypatch.setattr(settings, name, "")
     monkeypatch.setattr(settings, "anchor_enabled", False)  # tests call anchoring.run_batch() themselves
     monkeypatch.setattr(settings, "rate_limit_per_min", 0)  # test_threats switches it on itself

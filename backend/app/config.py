@@ -113,9 +113,10 @@ class Settings:
     #   worker — set by app/worker.py itself
     process_role: str = os.environ.get("MEDSEAL_PROCESS_ROLE", "all")
     # Blockchain anchoring (docs/BLOCKCHAIN.md). Names as in the doc, no MEDSEAL_ prefix. Anchoring is
-    # on only when RPC_URL, CONTRACT_ADDRESS and ANCHOR_PRIVATE_KEY are all set; otherwise /verify
+    # on only when RPC_URL, CONTRACT_ADDRESS and an anchor signer are all set; otherwise /verify
     # returns "blockchain": null. The key is never logged or returned (repr=False keeps it out of reprs).
     rpc_url: str = field(default=os.environ.get("RPC_URL", ""), repr=False)  # may embed a provider API key
+    anchor_key_label: str = os.environ.get("MEDSEAL_ANCHOR_KEY_LABEL", "")
     anchor_private_key: str = field(default=os.environ.get("ANCHOR_PRIVATE_KEY", ""), repr=False)
     contract_address: str = os.environ.get("CONTRACT_ADDRESS", "")
     chain_id: int = int(os.environ.get("CHAIN_ID") or 0)

@@ -98,3 +98,30 @@ def test_hsm_refuses_a_second_key_under_the_same_label(hsm, client):
         keys.create_device_key(1)
     with pytest.raises(FileExistsError, match="already holds"):
         keys.create_device_key(1)
+
+
+def test_anchor_hsm_signs_ethereum_transactions(hsm):
+    from eth_account import Account
+    from eth_account._utils.legacy_transactions import Transaction
+    from eth_account.typed_transactions import TypedTransaction
+    from eth_keys.constants import SECPK1_N
+    from hexbytes import HexBytes
+
+    from app.anchor.signers import HsmAnchorSigner, generate_anchor_key
+
+    address = generate_anchor_key("anchor-test")
+    signer = HsmAnchorSigner("anchor-test")
+    assert signer.address == address
+    with pytest.raises(FileExistsError):
+        generate_anchor_key("anchor-test")
+    base = dict(nonce=2, to="0x" + "1" * 40, gas=120000, value=0, chainId=31337, data=b"demo")
+    for fees in ({"gasPrice": 10}, {"type": 2, "maxFeePerGas": 10, "maxPriorityFeePerGas": 2}):
+        raw = signer.sign_transaction(base | fees)
+        assert Account.recover_transaction(raw) == address
+        if "type" in fees:
+            tx = TypedTransaction.from_bytes(HexBytes(raw)).as_dict()
+            assert tx["v"] in (0, 1)
+        else:
+            tx = Transaction.from_bytes(raw).as_dict()
+            assert tx["v"] in (35 + 2 * 31337, 36 + 2 * 31337)
+        assert 0 < tx["s"] <= SECPK1_N // 2

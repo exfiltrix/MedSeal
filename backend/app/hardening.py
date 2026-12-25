@@ -39,10 +39,9 @@ def problems() -> list[str]:
     if not settings.data_key:
         out.append("MEDSEAL_DATA_KEY must come from the secret manager (a generated key file next to the "
                    "data it protects is for development only)")
-    if settings.key_backend == "pkcs11":
-        if not (settings.pkcs11_lib and settings.pkcs11_token and settings.pkcs11_pin):
-            out.append("MEDSEAL_KEY_BACKEND=pkcs11 needs MEDSEAL_PKCS11_LIB, MEDSEAL_PKCS11_TOKEN and MEDSEAL_PKCS11_PIN")
-    elif settings.key_backend == "file":
+    if not (settings.pkcs11_lib and settings.pkcs11_token and settings.pkcs11_pin):
+        out.append("HSM signing needs MEDSEAL_PKCS11_LIB, MEDSEAL_PKCS11_TOKEN and MEDSEAL_PKCS11_PIN")
+    if settings.key_backend == "file":
         if not settings.allow_software_keys:
             out.append("signing keys are software keys: use an HSM (MEDSEAL_KEY_BACKEND=pkcs11) or accept the risk "
                        "explicitly with MEDSEAL_ALLOW_SOFTWARE_KEYS=1")
@@ -51,7 +50,7 @@ def problems() -> list[str]:
         plaintext = keys.plaintext_key_files()
         if plaintext:
             out.append(f"{len(plaintext)} private key file(s) are stored unencrypted: run python -m scripts.encrypt_keys")
-    else:
+    elif settings.key_backend != "pkcs11":
         out.append(f"MEDSEAL_KEY_BACKEND={settings.key_backend!r}: use 'file' or 'pkcs11'")
     if settings.inbox_preview_days <= 0:
         out.append("MEDSEAL_INBOX_PREVIEW_DAYS must be set (> 0): patient image previews must not be kept forever")
@@ -66,8 +65,10 @@ def problems() -> list[str]:
     for origin in filter(None, (o.strip() for o in settings.cors_origins)):
         if urlparse(origin).scheme != "https":
             out.append(f"CORS origin {origin!r} must use https")
-    if not (settings.rpc_url and settings.contract_address and settings.anchor_private_key):
-        out.append("blockchain anchoring must be configured (RPC_URL, CONTRACT_ADDRESS, ANCHOR_PRIVATE_KEY): "
+    if settings.anchor_private_key:
+        out.append("ANCHOR_PRIVATE_KEY must be empty in production")
+    if not (settings.rpc_url and settings.contract_address and settings.anchor_key_label.strip() and settings.chain_id):
+        out.append("blockchain anchoring must be configured (RPC_URL, CONTRACT_ADDRESS, CHAIN_ID, MEDSEAL_ANCHOR_KEY_LABEL): "
                    "it is what catches an insider rewriting the ledger")
     elif settings.chain_id in LOCAL_CHAIN_IDS:
         out.append(f"CHAIN_ID {settings.chain_id} is a local development chain")

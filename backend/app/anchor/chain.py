@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.anchor.signers import AnchorSigner, configured_signer
 from app.config import settings
 
 # Only what the backend calls. Full ABI: contracts/artifacts/ after `npx hardhat compile`.
@@ -64,13 +65,13 @@ class Chain(Protocol):
 
 
 class Web3Chain:
-    def __init__(self, rpc_url: str, contract_address: str, private_key: str, chain_id: int = 0,
+    def __init__(self, rpc_url: str, contract_address: str, signer: AnchorSigner, chain_id: int = 0,
                  confirmations: int = 1, timeout_s: float = 180):
         from web3 import Web3  # imported lazily: the backend runs without web3 when anchoring is off
 
         self._w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 10}))
         self._contract = self._w3.eth.contract(address=Web3.to_checksum_address(contract_address), abi=ABI)
-        self._account = self._w3.eth.account.from_key(private_key)
+        self._account = signer
         self._expected_chain_id = chain_id
         self._chain_id: int | None = None
         self._confirmations = max(1, confirmations)
@@ -93,7 +94,7 @@ class Web3Chain:
         chain_id = self.chain_id
         try:
             if self._contract.functions.owner().call() != self._account.address:
-                raise ChainError("ANCHOR_PRIVATE_KEY is not the owner of the contract")
+                raise ChainError("Anchor signer is not the owner of the contract")
             if self._contract.functions.anchored(root).call():
                 raise ChainError("root already anchored")
             tx = self._contract.functions.anchor(root, count).build_transaction({
@@ -101,8 +102,7 @@ class Web3Chain:
                 "nonce": self._w3.eth.get_transaction_count(self._account.address, "pending"),
                 "chainId": chain_id,
             })
-            signed = self._account.sign_transaction(tx)
-            return bytes(signed.raw_transaction)
+            return self._account.sign_transaction(tx)
         except ChainError:
             raise
         except Exception as e:
@@ -200,7 +200,7 @@ _override: Chain | None = None
 
 
 def configured() -> bool:
-    return bool(settings.rpc_url and settings.contract_address and settings.anchor_private_key)
+    return bool(settings.rpc_url and settings.contract_address and (settings.anchor_key_label or settings.anchor_private_key))
 
 
 def get_chain() -> Chain | None:
@@ -212,7 +212,7 @@ def get_chain() -> Chain | None:
         return None
     with _lock:
         if _chain is None:
-            _chain = Web3Chain(settings.rpc_url, settings.contract_address, settings.anchor_private_key,
+            _chain = Web3Chain(settings.rpc_url, settings.contract_address, configured_signer(),
                                settings.chain_id, settings.anchor_confirmations)
         return _chain
 
