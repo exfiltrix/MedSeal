@@ -804,3 +804,15 @@ def test_web_sealing_names_the_operator_in_the_audit(client, device):
                 headers=device["auth"] | {"X-MedSeal-Operator": "bad name\r\n"})
     actors = [e["actor"] for e in client.get("/api/audit?action=seal", headers=admin_headers()).json()]
     assert "device:KT-01 via user:aziza" in actors and "device:KT-01" in actors
+
+
+def test_uint16_grayscale_png_survives_sealing_and_preview(client, device):
+    pixels = np.arange(256 * 256, dtype=np.uint16).reshape(256, 256)
+    buf = io.BytesIO()
+    Image.fromarray(pixels).save(buf, "PNG")
+    body, data = seal(client, device, buf.getvalue())
+    assert np.array_equal(png_pixels(data), pixels)
+    assert Image.open(io.BytesIO(data)).text["medseal_uid"] == body["uid"]
+    verified = verify(client, data)
+    assert verified["status"] == "authentic"
+    assert Image.open(io.BytesIO(base64.b64decode(verified["preview_png"]))).size == (256, 256)

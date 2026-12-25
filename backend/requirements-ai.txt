@@ -8,3 +8,5 @@ torchvision==0.29.0
 torchxrayvision==1.5.4
 opencv-python-headless==5.0.0.93
 pyarrow==25.0.1
+filelock==4.7.0
+setuptools==84.2.1

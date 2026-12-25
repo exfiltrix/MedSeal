@@ -1,21 +1,12 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Geist, Geist_Mono } from "next/font/google";
+import { GeistSans as geistSans } from "geist/font/sans";
+import { GeistMono as geistMono } from "geist/font/mono";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/language-context";
 import { INIT_SCRIPT } from "@/lib/a11y-init";
 import SkipLink from "@/components/SkipLink";
 import MockBanner from "@/components/MockBanner";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin", "cyrillic"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "MedSeal — muhr va antivirus tibbiy suratlar uchun",
