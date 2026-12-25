@@ -37,6 +37,14 @@ ADMIN_TOKEN = "test-admin-token"
 DOCTOR_TOKEN = "test-doctor-token"
 
 
+@pytest.fixture(autouse=True)
+def isolated_defaults(tmp_path, monkeypatch):
+    """An implicit init_engine() in a test must never open a developer database."""
+    monkeypatch.setattr(settings, "db_url", f"sqlite:///{tmp_path / 'default.db'}")
+    monkeypatch.setenv("MEDSEAL_DB_URL", settings.db_url)
+    monkeypatch.setattr(settings, "watch_hospitals", {})
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     """API client with its own SQLite file, key dir and storage dir."""

@@ -234,7 +234,7 @@ def test_old_database_gets_new_columns(tmp_path):
         cols = {c["name"] for c in inspect(engine).get_columns("passports")}
         assert {"organisation", "report_json"} <= cols
     finally:
-        db.init_engine()  # rebind to the default URL for other code in this process
+        engine.dispose()
 
 
 def test_one_direction_crash_test_cannot_certify(client, model_id):
