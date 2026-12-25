@@ -31,12 +31,11 @@ All containers run as non-root, read-only filesystems, `no-new-privileges`, all 
    token label, PIN; mount the module into the `api`/`worker` containers). Keys are generated inside the HSM
    and never leave it. Without an HSM: `MEDSEAL_KEY_BACKEND=file` + `MEDSEAL_ALLOW_SOFTWARE_KEYS=1` (an
    explicit, documented risk decision; files are encrypted with the data key).
-3. **Blockchain** — deploy `contracts/MedSealAnchor.sol` to the chosen network
-   (`npx hardhat run scripts/deploy.js --network <net>`), set `RPC_URL`, `CONTRACT_ADDRESS`,
-   `ANCHOR_PRIVATE_KEY` (a wallet used only for anchoring), `CHAIN_ID`, `EXPLORER_URL`.
+3. **Blockchain** — the anchor signer always requires a PKCS#11 token supporting `secp256k1` and raw ECDSA. For both API and worker install the vendor library and dependencies in a derived image or mount them read-only with an environment-specific Compose override. Set `MEDSEAL_PKCS11_LIB` to the path **inside** the containers. Supply `MEDSEAL_PKCS11_TOKEN`, `MEDSEAL_PKCS11_PIN` and a unique `MEDSEAL_ANCHOR_KEY_LABEL`. A one-time `python -m scripts.create_anchor_key` on the configured host provisions a sensitive, non-extractable key and prints its public address. Arrange for that address to own the contract and pay for approved transactions on the selected network. Check ownership before enabling the worker. Configure `RPC_URL`, `CONTRACT_ADDRESS`, `CHAIN_ID`, `EXPLORER_URL` and the required confirmations. Leave `ANCHOR_PRIVATE_KEY` unset. The software-key exception above applies only to Ed25519. A static configuration check does not test the vendor module, live RPC or funds.
 4. **TLS** — `deploy/certs/fullchain.pem` and `privkey.pem` for `MEDSEAL_DOMAIN`.
-5. **Data localisation** — personal data of citizens of Uzbekistan must be stored on servers in Uzbekistan:
-   choose the host, the database volume location and the backup location accordingly.
+5. **Location and retention** — confirm hosting, backup locations, allowed data and retention with the hospital and local counsel before real use.
+6. **Routing** — the private app network reserves 172.30.83.241 (Next.js) and .242 (Nginx). Adjust its subnet, static addresses and `MEDSEAL_TRUSTED_PROXIES` together if they overlap your network. Publish only the proxy. It overwrites forwarded headers. Keep Uvicorn's `--no-proxy-headers`. Enable `MEDSEAL_BEHIND_PROXY=1` only for the website behind that proxy.
+7. **Folders** — define `MEDSEAL_WATCH_HOSPITALS='{"east":"Alpha","west":"Beta"}'` only after provisioning the named devices. Each hospital needs a certified active device named `Shlyuz-Auto` or `MEDSEAL_GATEWAY_NAME`. Paths under the private drop root are `east/scanner` and `east/incoming` and likewise for west. Grant each sender write access to its own drop directory only. Keep the parent directories administrator-owned. An empty production map processes no files.
 
 Check a configuration without starting anything:
 `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod run --rm api python -m app.hardening`
@@ -54,7 +53,9 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec api \
 `create_user` asks for a temporary password and prints the MFA enrolment link once: add it to an
 authenticator app, sign in at `https://<domain>/login`, set your own password. Create everyone else at
 `/admin/users` (roles: doctor, operator, auditor, client, admin). Register each scanner gateway as a device
-(`POST /backend/devices` as an admin); for web sealing put that device's token in `MEDSEAL_DEVICE_TOKEN`.
+(`POST /backend/devices` as an admin); keep its token on the gateway. Web operators need a personal account with an exact matching hospital. The server picks the lowest-ID certified active device at that hospital. Admin web sealing also needs a hospital.
+
+A single PostgreSQL advisory lock covers migrations, the built-in model and initial backfills. If the worker stops between broadcast and confirmation, preserve the encrypted `anchor_submissions` state and data key. Restart with the same chain and contract to resume the same signed transaction. Investigate a stuck or reverted transaction before any manual changes.
 
 The schema is created and upgraded by the backend on start (Alembic). `GET /backend/health/ready` must say
 `{"ok": true}` (database, schema, trust root).
@@ -93,10 +94,9 @@ inside `db`, untar the three volumes, start, then check §4. The data key and th
 | A device token or gateway key leaked | revoke the device (`POST /backend/devices/{id}/revoke`); seals made after revocation verify as forged |
 | A user account compromised | `/admin/users` → deactivate (all sessions revoked at once), audit `GET /backend/audit?action=…` |
 | An admin lost the authenticator | another admin: reset with "re-issue MFA" |
-| Anchoring wallet key leaked | `transferOwnership` on the contract to a new wallet, update `ANCHOR_PRIVATE_KEY` |
+| Anchoring wallet key leaked | `transferOwnership` on the contract to a new wallet, provision a new HSM key and update `MEDSEAL_ANCHOR_KEY_LABEL` after verifying ownership and reconciling pending submissions |
 | `ledger/check` or `audit/check` not ok | freeze changes, take a backup of the current state as evidence, compare with the on-chain anchors (`/verify` reports `blockchain_mismatch` per seal) |
 | Data key exposed | rotate: new key, re-encrypt (decrypt with old, encrypt with new) — plan it like a migration |
 
 ## 8. Known limits (state them to customers)
-See `docs/SECURITY.md` → "Honest limits": the AI shield is a warning, not a security boundary; AI numbers come from
-a public 300 px dataset; the detective is experimental; clinical validation is still required.
+See `docs/SECURITY.md` → "Honest limits": the AI shield is a warning, not a security boundary; resolution affects false alarms (14.4% on 500 unmodified 1024 px RSNA DICOM files); the detective is experimental; clinical validation is still required.

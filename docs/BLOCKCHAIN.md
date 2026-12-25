@@ -52,13 +52,8 @@ Batch leaf = the seal's `entry_hash` (from the hash-chained ledger).
 
 ## 3. Anchoring service (`backend/app/anchor/`)
 
-- Library: `web3.py`. Config from env only: `RPC_URL`, `ANCHOR_PRIVATE_KEY`, `CONTRACT_ADDRESS`, `CHAIN_ID`, `EXPLORER_URL`. Never log or return the key; `.env` is gitignored.
-- Every 10 min (APScheduler) or `POST /api/anchors/run` in demo:
-  1. select seals with `anchor_id IS NULL`; if none → skip;
-  2. build the batch Merkle tree; store each seal's proof (list of `[side, hash]`);
-  3. send `anchor(root, count)`; wait for 1 confirmation (hackathon) / 12 (production);
-  4. save `anchors` row + set `anchor_id` on the seals.
-- Failure (RPC down, gas): seals keep working; retry next cycle; status "pending anchor" in UI.
+- `web3.py` uses `RPC_URL`, `CONTRACT_ADDRESS`, `CHAIN_ID` and `EXPLORER_URL`. Development may supply `ANCHOR_PRIVATE_KEY`. Production requires a non-exportable PKCS#11 secp256k1 key, named by `MEDSEAL_ANCHOR_KEY_LABEL`. See [deployment](DEPLOY.md).
+- The worker or an administrator starts a batch. A database lock serializes reservation. The encrypted pending record freezes the ordered leaves and signed transaction before broadcast. Receipt recovery uses its transaction hash. Retrying sends only identical bytes. Confirmation saves `anchors` and `seal_anchors` with proofs and removes the pending record in one transaction. A disabled or unreachable network cannot prove integrity.
 
 ### Table `anchors`
 `id, batch_root_hex, count, tx_hash, block_number, chain_id, onchain_index, created_at, status (pending|confirmed|failed)`
@@ -92,7 +87,7 @@ Add to `seals`: `anchor_id`, `merkle_proof_json`.
 - Background batching is a plain thread like the folder watcher (no APScheduler). `POST /api/anchors/run` requires the admin token.
 - The leaf is recomputed from the row's current content at verify time (not the stored `entry_hash`). Because `entry_hash` covers `prev_hash`, rewriting one row and repairing the chain makes every later row mismatch too.
 - `mismatch` also sets `status: "forged"`, `reason: "blockchain_mismatch"`, so a UI that ignores `blockchain` still shows red. A seal with no proof although the chain holds a batch mined > 5 min after it → `mismatch` (`detail: "proof_missing"`): deleting the proof does not hide a rewrite.
-- `blockchain: null` when anchoring is off (no `RPC_URL` / `CONTRACT_ADDRESS` / `ANCHOR_PRIVATE_KEY` in `backend/.env`) or the image is unsigned.
+- `blockchain: null` when anchoring is off (no chain or signer configured) or the image is unsigned.
 - Tile hashing keeps the frozen v1 format (no domain separation) — only the batch tree uses it. Migrating tiles needs a format version on the seal; see CLAUDE.md.
 - Honest limit: seals are only protected by the chain once anchored (≤ 10 min window).
 - `owner` is no longer `immutable`: `transferOwnership(newOwner)` (owner only, never the zero address, emits `OwnershipTransferred`) rotates a leaked or lost anchoring key without deploying a new contract, which would split the history verifiers read. Past anchors are untouched; `anchor` is still the only function that writes history (Hardhat tests). Already deployed contracts keep the old bytecode: rotation needs a redeploy once.

@@ -1,5 +1,5 @@
 """Creates the demo gateway device directly (no HTTP, no admin token needed) and prints its
-bearer token once. Put the token in by_billy/frontend/.env.local as MEDSEAL_DEVICE_TOKEN.
+bearer token once. Keep this token on the gateway for direct uploads. The website uses personal sessions.
 
 Run from backend/: .venv/bin/python -m scripts.create_demo_device [name] [hospital]
 """

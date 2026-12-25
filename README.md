@@ -1,6 +1,6 @@
 # MedSeal
 
-**A seal and an antivirus for medical images: we prove an X-ray or CT scan is authentic, and that the AI reading it cannot be fooled.**
+**MedSeal signs uploaded images, highlights later changes and measures the robustness of the built-in DenseNet121 on chest X-rays.**
 
 *Muhr va antivirus tibbiy tasvirlar uchun. · Печать и антивирус для медицинских снимков.*
 
@@ -17,13 +17,13 @@ National AI Hackathon (Namangan, 2026) · track "Medicine" · official task №6
 
 | Module | What it gives | Certainty |
 |---|---|---|
-| **Seal** | Signs an image at capture: tiles → SHA-256 → Merkle root → Ed25519 signature → append-only ledger | exact (cryptography) |
+| **Seal** | Signs an image at ingestion: tiles → SHA-256 → Merkle root → Ed25519 signature → append-only ledger | exact (cryptography) |
 | **Verify** | Before a doctor or an AI sees an image: *authentic* / *tampered* (down to the 32×32 tile) / *unsigned* / *forged record* | exact |
-| **Blockchain anchor** | Every 10 min the ledger's Merkle root goes to a smart contract: nobody — a hacker, the hospital or us — can rewrite the history of seals | exact |
+| **Blockchain anchor** | A confirmed batch root lets a verifier detect later edits against a trusted chain | exact |
 | **AI detective** | For unsigned images: probability that the image was edited (ResNet18) | probability |
 | **AI shield** | Flags adversarial noise before the image reaches the diagnostic AI (feature squeezing) | warning |
-| **Crash test** | Attacks a medical AI (FGSM / PGD) and scores its robustness 0–10 | measured |
-| **Model passport** | One page per AI model: robustness, protection status, verdict, PDF | rules |
+| **Crash test** | Tests the built-in DenseNet121 (FGSM / PGD) and scores its robustness 0–10 | measured |
+| **Model passport** | Report for that DenseNet only: robustness, protection status, verdict, PDF | rules |
 | **Automation** | Scanner folder → sealed automatically; incoming folder → verified into the doctor's inbox (urgent first); QR code for the patient | — |
 
 The seal gives an exact answer; the detective and the shield give probabilities, and the UI always says so. Every AI verdict carries the note that the final decision is the doctor's. UI in Uzbek (default), Russian and English.
@@ -42,10 +42,7 @@ The seal gives an exact answer; the detective and the shield give probabilities,
   anchor: an insider with the database **and** the device keys can re-sign a fake and repair the
   chain, but the root anchored on-chain still remembers the original, so verification says
   *forged: blockchain mismatch*.
-- A standard adversarial (FGSM/PGD) perturbation reaching the diagnostic model undetected in most
-  cases (feature-squeezing shield: an ensemble of three squeezers calibrated at a 99th-percentile
-  threshold, measured in both directions — adding a finding and hiding one; see the confidence
-  intervals in every passport, not just the point estimate).
+- The shield warns about some perturbations. Its performance varies by direction and resolution. At ε=1, it detected 0/27 successful reverse FGSM attacks.
 
 **What it explicitly does not protect against, and says so in the UI/PDF:**
 - An attacker with the device's private key (the demo keeps it on the same host as the gateway
@@ -77,7 +74,7 @@ decompression-bomb limits, secrets only in `.env`.
 |---|---|
 | Seal / verify, 512×512 | ≈ 1 ms each (2048×2048: ≈ 16 ms) |
 | Change detected | a single pixel changed by 1 |
-| Shield | 0.3% false alarms on 1250 clean adult X-rays. Healthy → sick: PGD caught 100% at ε ≥ 1 px, FGSM 81% / 90% / 100% at ε 1 / 2 / 4. Sick → healthy (hiding a finding): PGD 90% / 100% / 100%, FGSM 0% / 24% / 100%. Shield-aware (adaptive) attacks: 63–90% get through at ε 1 |
+| Shield | 4/1,250 false alarms at 300 px and 72/500 at 1024 px ([method](docs/ARCHITECTURE.md)). Healthy → sick: PGD caught 100% at ε ≥ 1 px, FGSM 81% / 90% / 100% at ε 1 / 2 / 4. Sick → healthy (hiding a finding): PGD 90% / 100% / 100%, FGSM 0% / 24% / 100%. Shield-aware (adaptive) attacks: 63–90% get through at ε 1 |
 | Detective | AUC 0.93 on 1000 held-out images; finds ~8 of 10 edits (all removals); 10% false alarms, at most 20% after routine processing (CLAHE, JPEG, resize…) — shown only as a probability |
 | Robustness score | `round(10 × (1 − worst share of diagnoses flipped at ε = 1 px, of both directions), 1)` |
 
@@ -112,7 +109,7 @@ cd backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # requirements.txt = runtime only
 export MEDSEAL_ADMIN_TOKEN=dev-admin-token         # required for /devices, /revoke, /crash-test, /passport
 .venv/bin/python -m scripts.create_root_key        # once: backend/keys/root.{pem,pub}
-.venv/bin/python -m scripts.create_demo_device      # once: prints a device token for the frontend
+.venv/bin/python -m scripts.create_demo_device      # once: prints a token for direct gateway use only
 .venv/bin/uvicorn app.main:app --reload --port 8000 # Swagger: http://localhost:8000/docs
 ```
 
@@ -132,10 +129,10 @@ The schema is created and upgraded on startup by Alembic (`backend/migrations`);
 (`tests/test_migrations.py` fails if the models and the migrations drift apart). On PostgreSQL,
 several uvicorn workers can seal at once: ledger appends take a database advisory lock.
 
-Or everything for the demo in one command — local blockchain + contract + backend on :8000:
+Or everything for the demo in one command — [prepare the standalone site, weights and contract first](docs/DEMO.md):
 
 ```bash
-./demo.sh   # from the repo root; Ctrl+C stops all of it; port via MEDSEAL_PORT
+./demo.sh   # from the repo root; loopback 3000/8000/8545, Ctrl+C to stop
 ```
 
 ### Frontend
@@ -143,37 +140,20 @@ Or everything for the demo in one command — local blockchain + contract + back
 ```bash
 cd by_billy/frontend
 npm install
-cp .env.example .env.local   # fill in MEDSEAL_DEVICE_TOKEN (from create_demo_device above)
+cp .env.example .env.local   # API URLs only, no role or device tokens
 # people sign in at /login with personal accounts; the first admin (backend/):
 #   .venv/bin/python -m scripts.create_user --username admin --role admin
 npm run dev                  # http://localhost:3000  (development)
 ```
 
-For the demo (and for `scripts/e2e_live.sh`) run the production build instead:
-
-```bash
-cd by_billy/frontend
-npm run build && npm run start   # http://localhost:3000
-```
-
-`npm run start` listens on all interfaces, so a phone on the same Wi-Fi can open
-`http://<your-lan-ip>:3000` (`ipconfig getifaddr en0`). The backend must allow that origin:
-`MEDSEAL_CORS_ORIGIN_REGEX` already covers private `10./172.16-31./192.168.` addresses on port 3000.
-
-Protected pages (`/seal`, `/inbox`, `/client`, `/account`, `/admin`) send anyone without a session
-to `/login`; their API routes answer `401`. Without
-`NEXT_PUBLIC_API_URL` and without `NEXT_PUBLIC_USE_MOCK=1`, API calls fail with an explicit
-"backend is not configured" error instead of silently showing demo data.
-
-Works offline: the blockchain runs locally (Hardhat). For a public testnet (Sepolia) put an RPC
-URL and a funded key in `backend/.env` — see `backend/.env.example`.
+For the offline showcase and E2E checks use [the isolated demo](docs/DEMO.md). Personal sessions are required to seal and issue passports. `NEXT_PUBLIC_API_URL` selects the real API. The loopback demo can resolve it at 127.0.0.1:8000. Use an explicit HTTPS URL for remote installations.
 
 ### First-time setup order
 
 1. `scripts.create_root_key` — creates the trust root once; refuses to overwrite an existing one.
 2. `scripts.create_demo_device` — issues a device certified by that root key; prints a device
-   token (shown once — copy it into the frontend's `.env.local`).
-3. Set `MEDSEAL_ADMIN_TOKEN` (backend) and the matching frontend gateway/admin env vars.
+   token once. Store it privately on the gateway.
+3. Create personal accounts. Operators and doctors need a matching hospital.
 4. `scripts.certify_devices` — only needed for a database created **before** device certificates
    existed (CRY-02): with `MEDSEAL_REQUIRE_DEVICE_CERT=1` (the default) an uncertified device makes
    its seals verify as `forged` / `untrusted_device`. Idempotent; prints
@@ -221,13 +201,13 @@ off or refuses requests, never silently permissive):
 | `MEDSEAL_RATE_LIMIT` | `120` | POST requests per client IP per minute (T11); `0` = off |
 | `MEDSEAL_DATA_DIR` | `../data` | public/synthetic datasets for crash tests |
 | `MEDSEAL_AI` | `1` | `0` disables the shield/detective inside `/verify` |
-| `MEDSEAL_ADMIN_TOKEN` | *(unset)* | bearer token for `/devices`, `/revoke`, `/crash-test`, `/passport` |
+| `MEDSEAL_ADMIN_TOKEN` | *(unset)* | development only, bearer token for `/devices`, `/revoke`, `/crash-test`, `/passport` |
 | `MEDSEAL_PATIENT_SALT` | *(unset)* | HMAC salt binding DICOM PatientID without storing it (CRY-01) |
 | `MEDSEAL_ROOT_KEY_PATH` / `MEDSEAL_ROOT_PUBKEY_PATH` | `backend/keys/root.{pem,pub}` | trust root (CRY-02) |
 | `MEDSEAL_REQUIRE_DEVICE_CERT` | `1` | `0` = migration mode: uncertified devices warn instead of failing verification |
 | `MEDSEAL_ANCHOR_PATH` | `backend/anchors/anchors.jsonl` | external, root-signed ledger anchors (CRY-03) |
 | `MEDSEAL_DETECTIVE_WEIGHTS` | `backend/weights/detective.pt` | trained detective CNN weights |
-| `RPC_URL` / `CONTRACT_ADDRESS` / `ANCHOR_PRIVATE_KEY` | *(unset)* | blockchain anchoring (`docs/BLOCKCHAIN.md`); unset = `blockchain: null` in `/verify` |
+| `RPC_URL` / `CONTRACT_ADDRESS` / `MEDSEAL_ANCHOR_KEY_LABEL` | *(unset)* | blockchain anchoring (`docs/BLOCKCHAIN.md`); unset = `blockchain: null` in `/verify` |
 | `MEDSEAL_WATCH` / `MEDSEAL_WATCH_DIR` | `1` / `../data/watch` | automation: folder watcher for auto-seal / auto-verify |
 
 Frontend (`by_billy/frontend/.env.local`, see `.env.example`):
@@ -237,8 +217,6 @@ Frontend (`by_billy/frontend/.env.local`, see `.env.example`):
 | `NEXT_PUBLIC_API_URL` | backend base URL the browser talks to |
 | `NEXT_PUBLIC_USE_MOCK` | `1` = explicit demo-data mode; anything else requires a real backend |
 | `MEDSEAL_BACKEND_URL` | server-only backend URL used by the Next.js route handlers |
-| `MEDSEAL_DEVICE_TOKEN` | server-only device token, never sent to the browser |
-| `MEDSEAL_ADMIN_TOKEN` | server-only admin token for the crash-test/passport route handlers |
 | (no shared logins) | people sign in with personal accounts at `/login`: httpOnly + Secure + SameSite=Strict session cookie, roles decided by the backend; cross-site state-changing requests get `403` (CSRF) |
 
 ## Production deployment
@@ -288,16 +266,14 @@ cd backend && bash scripts/e2e_live.sh      # prints PASS/FAIL per check, exits 
 ```
 
 It signs in through the site as an admin account (`MEDSEAL_E2E_USER`, `MEDSEAL_E2E_PASSWORD`,
-`MEDSEAL_E2E_TOTP_SECRET` — the base32 secret of its enrolment URI) and reads the device token from
-`by_billy/frontend/.env.local`; `MEDSEAL_DEVICE_TOKEN`, `MEDSEAL_BACKEND_URL`, `MEDSEAL_FRONTEND_URL`
-override. Check (e) runs a real
+`MEDSEAL_E2E_TOTP_SECRET` — the base32 secret of its enrolment URI). Assign that account a hospital with an active certified device. Check (e) runs a real
 50-image PGD crash test, so allow it a few minutes (`MEDSEAL_E2E_CRASH_TIMEOUT`, default 1800 s).
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| `/seal` uploads fail with 401 although the browser is authenticated | The device token in `.env.local` does not belong to a device in the database the backend is using. Re-mint it: `python -m scripts.create_demo_device`, then paste the printed token into `MEDSEAL_DEVICE_TOKEN`. |
+| `/seal` returns 401, 403 or 409 | Renew the session, check the operator role and hospital, and register an active certified device at the same hospital. |
 | `/ledger/check` reports `anchor_mismatch` right after a fresh start | The database was reset or replaced but `backend/anchors/anchors.jsonl` was not. Anchors are append-only evidence kept outside the database, so move the stale file aside (`mv anchors/anchors.jsonl anchors/anchors.jsonl.old`) and seal again. |
 | Old seals verify as `forged` / `untrusted_device` | The device predates device certificates. Run `python -m scripts.certify_devices` with `MEDSEAL_ADMIN_TOKEN` set. |
 | `No images in data/nih` | `python -m scripts.fetch_dataset` has not been run. |
